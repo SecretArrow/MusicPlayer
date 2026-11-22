@@ -1,24 +1,22 @@
 # MusicPlayer
 
-A cross-platform music player ecosystem with **3 native targets** sharing one Rust audio engine.
+A cross-platform music player ecosystem with **2 native targets** sharing one Rust audio engine.
 
 ## Project layout
 
 ```
 MusicPlayer/
-├── src/                          # Existing Next.js web app (unchanged)
 ├── shared/audio-core/           # Shared Rust audio engine (decoder, queue, EQ, library)
 ├── desktop/                      # Native Rust desktop app (Vello + Winit + CPAL + Symphonia)
 ├── android/                      # Native Android app (Kotlin + Compose + Media3 + Rust via UniFFI)
 ├── .github/workflows/            # CI/CD: ci-linux.yml, ci-desktop.yml, ci-android.yml
 └── docs/
     ├── ARCHITECTURE.md           # End-to-end architecture overview
-    ├── UI_PARITY_SPEC.md         # Web → native UI parity specification
     ├── ANDROID_AUTO.md           # Android Auto integration notes
     └── SECURITY.md               # CI/CD signing & secrets handling
 ```
 
-## Three native targets
+## Two native targets
 
 | Target | Stack | CI Workflow |
 | --- | --- | --- |
@@ -35,7 +33,7 @@ MusicPlayer/
 - **Queue**: Play queue with shuffle/repeat/play-next/play-next/move/remove.
 - **Playlist**: User playlists CRUD with deduplication.
 - **Metadata**: lofty-backed ID3 / Vorbis / MP4 tag reading + embedded artwork.
-- **Effects**: 10-band biquad EQ (RBJ cookbook) + preamp + soft-clip — same 23 presets as the web app.
+- **Effects**: 10-band biquad EQ (RBJ cookbook) + preamp + soft-clip — 23 presets.
 - **Library**: Local filesystem scanner with progress events, deduplication by path hash, search, sort by title/artist/genre, most-played, recently-added.
 - **Playback controller**: Background decoder thread feeding a bounded ring buffer; realtime audio callback drains samples. EQ applied in the realtime path.
 
@@ -72,11 +70,10 @@ cd android
 
 ## Status
 
-- ✅ Web app: full-featured music player (10 themes, 8 layouts, EQ, Android Auto projection)
 - ✅ Shared Rust audio engine: 36 unit tests pass
-- ✅ Desktop scaffold: Vello + Winit + CPAL + Symphonia structure; CI builds for Win/Linux/macOS
-- ✅ Android scaffold: Kotlin + Compose + Media3 + UniFFI bridge; CI builds signed APK + AAB
-- ✅ CI/CD workflows for all three platforms
+- ✅ Desktop: Vello + Winit + CPAL + Symphonia; CI builds for Win/Linux/macOS
+- ✅ Android: Kotlin + Compose + Media3 + UniFFI bridge; CI builds signed APK + AAB
+- ✅ CI/CD workflows for both native platforms
 
 ## License
 

@@ -1,10 +1,3 @@
-# Node / web
-node_modules/
-.next/
-out/
-.env*.local
-.env
-
 # Build artifacts
 dist/
 build/
@@ -36,8 +29,5 @@ desktop/target/
 Thumbs.db
 
 # Custom runtime data
-db/custom.db
-agent-ctx/
-tool-results/
 download/*.zip
 download/KEYSTORE_BACKUP_INFO.txt

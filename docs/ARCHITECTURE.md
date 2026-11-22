@@ -2,7 +2,7 @@
 
 ## Overview
 
-MusicPlayer is a cross-platform music player ecosystem with **3 native targets**
+MusicPlayer is a cross-platform music player ecosystem with **2 native targets**
 sharing one Rust audio engine.
 
 ```
@@ -57,8 +57,8 @@ Stack: Rust + Vello + Winit + CPAL + Symphonia.
 - `ui.rs` — per-layout renderers (classic / glass / vinyl / cassette / cyber / focus / mosaic / broadcast).
 - `render.rs` — Vello render loop + Winit event handler.
 
-Each theme maps to a layout variant, matching the web app's per-theme layout
-system. The same `Theme::layout` field drives conditional rendering.
+Each theme maps to a layout variant, driving conditional rendering via the
+`Theme::layout` field.
 
 ## Module: android
 
@@ -67,10 +67,10 @@ Stack: Kotlin + Jetpack Compose + Media3 + Rust (UniFFI).
 - `MusicPlayerApp.kt` — `Application` class, creates notification channel.
 - `MainActivity.kt` — `ComponentActivity` hosting the Compose UI.
 - `media/MusicPlayerMediaService.kt` — `MediaLibraryService` for Android Auto.
-- `ui/theme/Theme.kt` — Material 3 color scheme (mirrors web app's Midnight/Daylight).
+- `ui/theme/Theme.kt` — Material 3 color scheme (Midnight/Daylight).
 - `ui/theme/Themes.kt` — all 10 themes (palette + layout variant).
 - `ui/screens/HomeScreen.kt` — Compose home screen with track list.
-- `data/Tracks.kt` — demo tracks (mirrors `src/data/music.ts`).
+- `data/Tracks.kt` — demo tracks.
 
 ### Android Auto
 
