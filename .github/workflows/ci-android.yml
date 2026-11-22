@@ -36,16 +36,8 @@ on:
   push:
     branches: [main, master]
     tags: ['v*']
-    paths:
-      - 'android/**'
-      - 'shared/audio-core/**'
-      - '.github/workflows/ci-android.yml'
   pull_request:
     branches: [main, master]
-    paths:
-      - 'android/**'
-      - 'shared/audio-core/**'
-      - '.github/workflows/ci-android.yml'
   workflow_dispatch:
 
 # Cancel stale in-flight builds for the same ref (branch/tag) on new pushes.

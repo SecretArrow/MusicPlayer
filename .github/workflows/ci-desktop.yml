@@ -36,16 +36,8 @@ on:
   push:
     branches: [main, master]
     tags: ['v*']
-    paths:
-      - 'desktop/**'
-      - 'shared/audio-core/**'
-      - '.github/workflows/ci-desktop.yml'
   pull_request:
     branches: [main, master]
-    paths:
-      - 'desktop/**'
-      - 'shared/audio-core/**'
-      - '.github/workflows/ci-desktop.yml'
   workflow_dispatch:
 
 # Cancel stale in-flight builds for the same ref (branch/tag) on new pushes.
