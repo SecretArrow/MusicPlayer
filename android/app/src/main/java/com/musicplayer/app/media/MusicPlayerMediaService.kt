@@ -71,10 +71,12 @@ class MusicPlayerMediaService : MediaLibraryService() {
         val eq = RealEqEffect()
         if (eq.attach(player!!)) {
             realEq = eq
-            eq.apply(EqBus.current.value)
+            // Null = "no snapshot published yet": skip (a later collect
+            // fires as soon as the VM restores/publishes the EQ state).
+            EqBus.current.value?.let { eq.apply(it) }
             eqScope.launch {
                 EqBus.current.collect { settings ->
-                    realEq?.apply(settings ?: return@collect)
+                    settings?.let { realEq?.apply(it) }
                 }
             }
         } else {
