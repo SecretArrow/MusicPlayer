@@ -31,3 +31,11 @@ Thumbs.db
 # Custom runtime data
 download/*.zip
 download/KEYSTORE_BACKUP_INFO.txt
+
+# Local-only artifacts (never publish to the public repo)
+.env
+.env.*
+skills/
+upload/
+scripts/kotlinc-check/
+download/*.md
