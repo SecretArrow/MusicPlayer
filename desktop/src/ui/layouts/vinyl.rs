@@ -16,6 +16,8 @@ use crate::ui::{
 };
 use audio_core::{LibraryEntry, PlaybackState};
 
+use super::draw_track_cover;
+
 const RECORD_R: f64 = 110.0;
 const LABEL_R: f64 = 32.0;
 
@@ -163,7 +165,19 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
 
     let cover = Rect::new(deck_w + 16.0, top + 28.0, deck_w + 72.0, top + 84.0);
     p.fill_gradient_v(cover, accent, with_alpha(surface, 0.4), 8.0);
-    icon_note(p, deck_w + 44.0, top + 56.0, 22.0, with_alpha(text, 0.85));
+    // Real artwork when cached (np.id falls back to the first collection
+    // entry when nothing is playing yet, so the slot isn't dead).
+    let cover_track = np
+        .id
+        .clone()
+        .or_else(|| entries.first().map(|e| e.id.clone()));
+    let mut drew_art = false;
+    if let Some(track_id) = &cover_track {
+        drew_art = draw_track_cover(p, s, track_id, cover, 8.0);
+    }
+    if !drew_art {
+        icon_note(p, deck_w + 44.0, top + 56.0, 22.0, with_alpha(text, 0.85));
+    }
     let title_x = deck_w + 84.0;
     let geo = TransportGeometry::centered((deck_w + w) / 2.0 + 60.0, top + 58.0);
     let transport_left = geo.shuffle.x - 24.0;

@@ -16,6 +16,45 @@ pub mod glass;
 pub mod mosaic;
 pub mod vinyl;
 
+use vello::kurbo::Rect;
+
+use crate::app::AppState;
+use crate::ui::painter::Painter;
+
+/// Draw a library track's real cover art at `rect` when it is already in the
+/// [`AppState::covers`] cache; returns `true` when artwork was drawn.
+///
+/// Cache contract: `Some(Some(img))` = decoded and ready → draw it now;
+/// `Some(None)` = proven artwork-free → keep the caller's gradient fallback;
+/// key absent → call [`AppState::load_cover`] exactly once (the decode runs
+/// on this thread and lands in the cache for the next frame) and keep the
+/// fallback this frame — never block. Callers paint their existing gradient
+/// fallback underneath either way, so artwork-free tracks look unchanged.
+pub fn draw_track_cover(
+    p: &mut Painter,
+    s: &AppState,
+    id: &str,
+    rect: Rect,
+    radius: f64,
+) -> bool {
+    // Bind the cloned entry in its own statement so the read guard is
+    // released at the semicolon — calling `load_cover` (which takes the
+    // write lock) inside a match on `s.covers.read().get(...)` directly
+    // would deadlock the render thread.
+    let cached = s.covers.read().get(id).cloned();
+    match cached {
+        Some(Some(img)) => {
+            p.draw_cover_art(rect, radius, &img);
+            true
+        }
+        Some(None) => false,
+        None => {
+            s.load_cover(id);
+            false
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::app::{AppState, View};

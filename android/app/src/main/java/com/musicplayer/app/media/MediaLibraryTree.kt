@@ -12,8 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * The library loader (media scanner / repository) publishes scanned tracks
  * and playlists here once; the [MusicPlayerMediaService] (for Android Auto
  * and other Media3 browsers) and the UI ViewModel both read from these
- * flows, so both always see the same library without any demo/simulated
- * content in between.
+ * flows, so both always see the same library.
  */
 object SharedLibraryState {
 
@@ -211,7 +210,7 @@ object MediaLibraryTree {
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(playlist.title)
-                    .setArtist(playlist.curator)
+                    .setArtist(playlist.createdBy)
                     .setGenre(playlist.description)
                     .setIsBrowsable(true)
                     .setIsPlayable(false)

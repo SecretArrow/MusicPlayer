@@ -54,6 +54,10 @@ pub enum UiAction {
     // --- Import ---
     /// Open the native folder picker; selected path scanned into the library.
     ImportFolder,
+    /// Open the native file picker; selected audio files are indexed into
+    /// the library one by one (also reachable by dragging files onto the
+    /// window).
+    ImportFile,
     // --- Library CRUD ---
     /// Remove a track from the library index (the on-disk file is left
     /// untouched — only the cached index entry is dropped).
@@ -128,6 +132,7 @@ impl UiAction {
             UiAction::ApplyEqPreset(_) => "apply_eq_preset",
             UiAction::SetEqBand(_, _) => "set_eq_band",
             UiAction::ImportFolder => "import_folder",
+            UiAction::ImportFile => "import_file",
             UiAction::RemoveFromLibrary(_) => "remove_from_library",
             UiAction::EditTrack { .. } => "edit_track",
             UiAction::Enqueue(_) => "enqueue",

@@ -15,6 +15,8 @@ use crate::ui::{
     TransportGeometry, UiAction,
 };
 
+use super::draw_track_cover;
+
 /// Vertical center of the stage (leaves room for titles + dock).
 fn stage_cy(h: f64) -> f64 {
     (h - 130.0) / 2.0
@@ -40,10 +42,19 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
     // ---------- center stage ----------
     p.fill_circle(cx, scy, stage_r, surface);
     p.stroke(&Circle::new((cx, scy), stage_r), 1.0, border);
-    // Cover disc — accent gradient look via a layered radial glow.
+    // Cover disc — real artwork when cached, otherwise the accent gradient
+    // look via a layered radial glow. Radius = half the side, so the
+    // rounded-rect clip in draw_cover_art becomes the circular stage clip.
+    let cover = Rect::new(cx - 140.0, scy - 140.0, cx + 140.0, scy + 140.0);
     p.fill_circle(cx, scy, 140.0, with_alpha(accent, 0.85));
     p.glow_blob(cx, scy, 140.0, accent, 0.55);
-    icon_note(p, cx, scy, 64.0, with_alpha(t.background_color(), 0.85));
+    let mut drew_art = false;
+    if let Some(track_id) = &np.id {
+        drew_art = draw_track_cover(p, s, track_id, cover, 140.0);
+    }
+    if !drew_art {
+        icon_note(p, cx, scy, 64.0, with_alpha(t.background_color(), 0.85));
+    }
 
     // Breathing ring while playing.
     if np.is_playing {

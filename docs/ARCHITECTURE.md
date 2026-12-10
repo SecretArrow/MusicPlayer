@@ -30,7 +30,7 @@ sharing one Rust audio engine.
 | `playlist` | User playlists CRUD with dedup. |
 | `metadata` | lofty-backed ID3/Vorbis/MP4 tag reading + embedded artwork. |
 | `effects` | 10-band biquad EQ (RBJ cookbook) + preamp + soft-clip. 23 presets. |
-| `library` | Local filesystem scanner with progress events. |
+| `library` | Local filesystem scanner with progress events + `add_file` / `scan_dir_into` incremental imports (idempotent by path). |
 | `playback` | High-level controller owning the decoder thread + ring buffer. |
 | `audio_output` | CPAL output backend (feature `audio_output`). |
 
@@ -52,32 +52,38 @@ or blocking operations happen inside the callback.
 Stack: Rust + Vello + Winit + CPAL + Symphonia.
 
 - `main.rs` — entry point, builds window + event loop + audio backend.
-- `app.rs` — shared app state (controller, theme, view).
+- `app.rs` — shared app state (controller, theme, view) + the `covers` cache and `load_cover` embedded-artwork decode path (image crate, Triangle-filter resize ≤512 px).
+- `persist.rs` — library / playlist persistence to disk, re-applied after every import.
+- `render.rs` — Vello render loop + Winit event handler: drag-and-drop (`DroppedFile`) feeds `add_file` / `scan_dir_into`, `ImportFile` / `ImportFolder` open `rfd` pickers (multi-select, audio filter, shortcuts `O` / `I`), and `LIBRARY_DIRTY` (atomic) triggers a redraw after library changes.
 - `theme.rs` — all 10 built-in themes with layout variants.
-- `ui.rs` — per-layout renderers (classic / glass / vinyl / cassette / cyber / focus / mosaic / broadcast).
-- `render.rs` — Vello render loop + Winit event handler.
+- `ui/mod.rs` + `ui/layouts/` — per-layout renderers (classic / glass / vinyl / cassette / cyber / focus / mosaic / broadcast).
+- `ui/painter.rs` — drawing primitives, including `draw_cover_art` (aspect-cover crop + rounded-rect clip via `push_layer` `Mix::Clip`) for real embedded cover art.
 
 Each theme maps to a layout variant, driving conditional rendering via the
 `Theme::layout` field.
 
 ## Module: android
 
-Stack: Kotlin + Jetpack Compose + Media3 + Rust (UniFFI).
+Stack: Kotlin + Jetpack Compose + Media3 + Rust (UniFFI). minSdk 24.
 
-- `MusicPlayerApp.kt` — `Application` class, creates notification channel.
+- `MusicPlayerApp.kt` — `Application` class, creates notification channel + initializes the Rust engine on a background thread.
 - `MainActivity.kt` — `ComponentActivity` hosting the Compose UI.
-- `media/MusicPlayerMediaService.kt` — `MediaLibraryService` for Android Auto.
-- `ui/theme/Theme.kt` — Material 3 color scheme (Midnight/Daylight).
-- `ui/theme/Themes.kt` — all 10 themes (palette + layout variant).
-- `ui/screens/HomeScreen.kt` — Compose home screen with track list.
-- `data/Tracks.kt` — demo tracks.
+- `viewmodel/PlayerViewModel.kt` — real playback + library owner: MediaStore device scan, SAF import (folder + files), permission flow, playlist CRUD, likes/history/last-played persistence; all state exposed as `StateFlow`s.
+- `data/LibraryRepository.kt` — real library: MediaStore scan (API-24-safe columns) + DataStore JSON persistence.
+- `data/PlaylistRepository.kt` — playlist CRUD (create / rename / delete / add / remove / reorder) with persistence.
+- `data/Tracks.kt` — `Track` model + `TrackDefaults` fallback presentation constants (no demo data).
+- `media/MediaLibraryTree.kt` (contains `SharedLibraryState`) — Android Auto browse tree built from the real live library.
+- `media/RealEqEffect.kt` — platform `android.media.audiofx.Equalizer` attached to the ExoPlayer audio session; collected from `EqBus` in the service.
+- `media/MusicPlayerMediaService.kt` — `MediaLibraryService` for Android Auto + foreground playback.
+- `ui/screens/` — Home / Library / Queue / Player / Settings consuming `vm.library`; SAF launchers, long-press actions, permission card, empty states.
+- `ui/theme/` — Material 3 color scheme + all 10 themes (palette + layout variant).
 
 ### Android Auto
 
 `MusicPlayerMediaService` extends `MediaLibraryService` (AndroidX Media3):
 
 1. **MediaSession** — exposes playback state to lock screen, notification, BT.
-2. **Browsable tree** — root → {albums, artists, playlists, tracks}.
+2. **Browsable tree** — root → {albums, artists, genres, tracks, playlists (when present)}, built from the real live library via `MediaLibraryTree` + `SharedLibraryState`.
 3. **Foreground service** — playback continues when screen is off.
 4. **Audio focus** — `AudioAttributes` with `USAGE_MEDIA` + `handleAudioFocus=true`.
 5. **Noisy handling** — pauses when headphones disconnect.

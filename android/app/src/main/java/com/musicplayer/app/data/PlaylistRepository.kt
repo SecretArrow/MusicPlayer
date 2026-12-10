@@ -13,10 +13,10 @@ import java.util.UUID
 private val Context.playlistStore by preferencesDataStore(name = "playlist_prefs")
 
 /**
- * DataStore-backed playlist persistence — replaces the hardcoded demo
- * playlists. All state lives under the "playlists_v1" preferences key as
- * hand-written JSON (no kotlinx-serialization dependency); parsing uses the
- * platform `org.json` classes.
+ * DataStore-backed playlist persistence. All state lives under the
+ * "playlists_v1" preferences key as hand-written JSON (no
+ * kotlinx-serialization dependency); parsing uses the platform `org.json`
+ * classes.
  */
 class PlaylistRepository(private val context: Context) {
 
@@ -56,13 +56,17 @@ class PlaylistRepository(private val context: Context) {
         return playlist
     }
 
-    suspend fun renamePlaylist(id: String, newTitle: String, newDescription: String) {
+    suspend fun renamePlaylist(
+        id: String,
+        newTitle: String,
+        newDescription: String? = null,
+    ) {
         mutate { current ->
             current.map {
                 if (it.id != id) it else {
                     it.copy(
                         title = newTitle.ifBlank { it.title },
-                        description = newDescription,
+                        description = newDescription ?: it.description,
                         updatedAt = System.currentTimeMillis(),
                     )
                 }

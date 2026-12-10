@@ -16,6 +16,8 @@ use crate::ui::{
     TransportGeometry, UiAction,
 };
 
+use super::draw_track_cover;
+
 /// Top pill navigation — 96px wide pills with an 8px gap.
 const PILLS: [(&str, View); 4] = [
     ("Home", View::Home),
@@ -92,10 +94,16 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
     );
 
     let cx = w / 2.0;
-    // Big cover square — gradient from accent to surface.
+    // Big cover square — real artwork when cached, accent gradient otherwise.
     let cover = Rect::new(cx - 80.0, panel.y0 + 34.0, cx + 80.0, panel.y0 + 194.0);
     p.fill_gradient_v(cover, accent, surface, 16.0);
-    icon_note(p, cx, panel.y0 + 114.0, 56.0, on_accent(accent));
+    let mut drew_art = false;
+    if let Some(track_id) = &np.id {
+        drew_art = draw_track_cover(p, s, track_id, cover, 16.0);
+    }
+    if !drew_art {
+        icon_note(p, cx, panel.y0 + 114.0, 56.0, on_accent(accent));
+    }
     p.text_centered(
         FontFamily::SansBold,
         cx,

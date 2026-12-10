@@ -16,6 +16,8 @@ use crate::ui::{
     draw_progress, draw_transport, draw_volume, now_playing, HitRegion, TransportGeometry, UiAction,
 };
 
+use super::draw_track_cover;
+
 const CONSOLE_H: f64 = 80.0;
 
 /// Readable foreground for content painted on the accent color.
@@ -79,7 +81,14 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
     );
     let cover = Rect::new(64.0, 116.0, 184.0, 236.0);
     p.fill_gradient_v(cover, accent, surface, 12.0);
-    icon_note(p, 124.0, 176.0, 40.0, with_alpha(text, 0.90));
+    // Real artwork when cached; gradient + note remains otherwise.
+    let mut drew_art = false;
+    if let Some(track_id) = &np.id {
+        drew_art = draw_track_cover(p, s, track_id, cover, 12.0);
+    }
+    if !drew_art {
+        icon_note(p, 124.0, 176.0, 40.0, with_alpha(text, 0.90));
+    }
     p.text_trunc(
         FontFamily::SansBold,
         208.0,

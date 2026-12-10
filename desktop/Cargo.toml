@@ -32,6 +32,8 @@ log = "0.4"
 parking_lot = "0.12"
 # Native file/folder picker for library import
 rfd = "0.15"
+# Decode embedded cover artwork (JPEG/PNG from ID3/Vorbis/MP4 tags)
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # Bounded channels for scan progress + cross-thread communication
 crossbeam-channel = "0.5"
 

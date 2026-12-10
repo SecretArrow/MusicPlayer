@@ -3,10 +3,10 @@ package com.musicplayer.app.data
 import androidx.compose.ui.graphics.Color
 
 /**
- * Fallback presentation constants — the only "demo-looking" values left in the
- * data layer. Every consumer that has no real metadata uses these so the UI
- * never renders blank strings, while real covers (embedded artwork) replace
- * them once metadata extraction runs.
+ * Fallback presentation constants for the data layer. Every consumer that
+ * has no real metadata uses these so the UI never renders blank strings,
+ * while real covers (embedded artwork) replace them once metadata
+ * extraction runs.
  */
 object TrackDefaults {
     /** Gradient used when a track exposes no embedded artwork. */

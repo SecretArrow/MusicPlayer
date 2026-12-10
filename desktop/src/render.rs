@@ -216,6 +216,36 @@ impl ApplicationHandler for VelloApp {
             } => {
                 handle_shortcut(code, &self.state, event_loop);
             }
+            WindowEvent::DroppedFile(path) => {
+                // Drag-and-drop import: index a dropped audio file (or scan
+                // a dropped folder) on a background thread, then flag the
+                // library as dirty so `about_to_wait` triggers a redraw.
+                let lib = self.state.library.clone();
+                log::info!("file dropped: {}", path.display());
+                std::thread::spawn(move || {
+                    if path.is_dir() {
+                        let (tx, _rx) = crossbeam_channel::bounded::<audio_core::ScanProgress>(64);
+                        let mut guard = lib.write();
+                        match audio_core::library::scan_dir_into(&path, &mut guard, &tx) {
+                            Ok(n) => log::info!("imported {n} dropped tracks"),
+                            Err(e) => log::error!("dropped-folder import failed: {e}"),
+                        }
+                        let snapshot = guard.clone();
+                        drop(guard);
+                        crate::persist::save_library(&snapshot);
+                    } else {
+                        let mut guard = lib.write();
+                        match audio_core::library::add_file(&path, &mut guard) {
+                            Ok(entry) => log::info!("imported dropped file {}", entry.title),
+                            Err(e) => log::error!("dropped-file import failed: {e}"),
+                        }
+                        let snapshot = guard.clone();
+                        drop(guard);
+                        crate::persist::save_library(&snapshot);
+                    }
+                    LIBRARY_DIRTY.store(true, Ordering::Release);
+                });
+            }
             WindowEvent::RedrawRequested => {
                 self.render();
                 self.last_frame = Instant::now();
@@ -231,8 +261,21 @@ impl ApplicationHandler for VelloApp {
                 window.request_redraw();
             }
         }
+        // Background imports (file picker / drag-and-drop) can't touch the
+        // window from their own thread, so they flag this atomic instead;
+        // one extra redraw picks up the new library contents.
+        if LIBRARY_DIRTY.swap(false, Ordering::AcqRel) {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        }
     }
 }
+
+/// Set by background import threads when the library changed while the
+/// player is paused (the `Playing` redraw loop wouldn't pick it up).
+static LIBRARY_DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+use std::sync::atomic::Ordering;
 
 fn dispatch(
     action: &UiAction,
@@ -373,6 +416,49 @@ fn dispatch(
                         let snapshot = guard.clone();
                         drop(guard);
                         crate::persist::save_library(&snapshot);
+                        LIBRARY_DIRTY.store(true, Ordering::Release);
+                    });
+                }
+            });
+        }
+        // --- Import single files ---
+        UiAction::ImportFile => {
+            // Same thread + AsyncFileDialog pattern as ImportFolder above
+            // (the sync API would never open on Windows without a message
+            // pump on the calling thread). Multiple selection lets the user
+            // add several tracks in one go; each file is indexed
+            // idempotently by `add_file`.
+            let lib = state.library.clone();
+            std::thread::spawn(move || {
+                let files = pollster::block_on(
+                    rfd::AsyncFileDialog::new()
+                        .set_title("Import audio files")
+                        .add_filter(
+                            "Audio files",
+                            &["mp3", "flac", "wav", "ogg", "m4a", "aac", "opus"],
+                        )
+                        .pick_files(),
+                );
+                if let Some(handles) = files {
+                    if handles.is_empty() {
+                        return;
+                    }
+                    let paths: Vec<std::path::PathBuf> =
+                        handles.iter().map(|h| h.path().to_path_buf()).collect();
+                    std::thread::spawn(move || {
+                        let mut guard = lib.write();
+                        let mut imported = 0usize;
+                        for path in &paths {
+                            match audio_core::library::add_file(path, &mut guard) {
+                                Ok(_) => imported += 1,
+                                Err(e) => log::error!("import failed for {}: {e}", path.display()),
+                            }
+                        }
+                        log::info!("imported {imported} file(s) into library");
+                        let snapshot = guard.clone();
+                        drop(guard);
+                        crate::persist::save_library(&snapshot);
+                        LIBRARY_DIRTY.store(true, Ordering::Release);
                     });
                 }
             });
@@ -493,6 +579,7 @@ fn handle_shortcut(code: KeyCode, state: &Arc<AppState>, _event_loop: &ActiveEve
         KeyCode::KeyT => dispatch(&UiAction::NextTheme, 0.0, 0.0, state, _event_loop),
         KeyCode::KeyE => dispatch(&UiAction::ToggleEqPanel, 0.0, 0.0, state, _event_loop),
         KeyCode::KeyI => dispatch(&UiAction::ImportFolder, 0.0, 0.0, state, _event_loop),
+        KeyCode::KeyO => dispatch(&UiAction::ImportFile, 0.0, 0.0, state, _event_loop),
         KeyCode::Escape => *state.view.write() = View::Home,
         _ => {}
     }

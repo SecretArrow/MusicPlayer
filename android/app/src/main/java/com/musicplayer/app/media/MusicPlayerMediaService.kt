@@ -16,6 +16,12 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.musicplayer.app.MainActivity
+import com.musicplayer.app.viewmodel.EqBus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /**
  * MediaLibraryService — required for Android Auto browsing & playback.
@@ -35,6 +41,10 @@ class MusicPlayerMediaService : MediaLibraryService() {
 
     private var player: ExoPlayer? = null
     private var session: MediaLibrarySession? = null
+    private var realEq: RealEqEffect? = null
+
+    /** Scope for the EqBus collector — cancelled in [onDestroy]. */
+    private val eqScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
@@ -53,6 +63,23 @@ class MusicPlayerMediaService : MediaLibraryService() {
                     }
                 })
             }
+
+        // Attach the platform 10-band equalizer to this service's ExoPlayer
+        // and keep it in sync with every EQ change the ViewModel publishes
+        // on EqBus. The VM cannot attach it itself — it only holds a
+        // MediaController, never the ExoPlayer instance.
+        val eq = RealEqEffect()
+        if (eq.attach(player!!)) {
+            realEq = eq
+            eq.apply(EqBus.current.value)
+            eqScope.launch {
+                EqBus.current.collect { settings ->
+                    realEq?.apply(settings ?: return@collect)
+                }
+            }
+        } else {
+            Log.w(TAG, "Platform equalizer unavailable — EQ changes won't affect audio")
+        }
 
         val sessionActivityIntent = Intent(this, MainActivity::class.java).let { intent ->
             PendingIntent.getActivity(
@@ -139,6 +166,9 @@ class MusicPlayerMediaService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        eqScope.cancel()
+        realEq?.release()
+        realEq = null
         session?.release()
         player?.release()
         session = null

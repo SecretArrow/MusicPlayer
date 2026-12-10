@@ -2,6 +2,7 @@
 
 use audio_core::{EqSettings, PlaybackController};
 use parking_lot::RwLock;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::theme::Theme;
@@ -11,6 +12,14 @@ use crate::ui::HitRegion;
 pub type SharedQueue = Arc<RwLock<TrackQueue>>;
 
 use audio_core::TrackQueue;
+
+/// Decoded cover art cache — runtime only (never persisted).
+///
+/// Key: library entry id. `Some(Some(img))` = decoded + ready to draw;
+/// `Some(None)` = checked, this track has no embedded artwork (draw the
+/// gradient fallback); missing key = not checked yet → call
+/// [`AppState::load_cover`] once, then draw the fallback this frame.
+pub type CoverCache = Arc<RwLock<HashMap<String, Option<vello::peniko::Image>>>>;
 
 /// Global app state.
 pub struct AppState {
@@ -54,6 +63,8 @@ pub struct AppState {
     pub mouse_down: RwLock<bool>,
     /// Monotonic elapsed seconds (for blink/pulse animations).
     pub elapsed: RwLock<f64>,
+    /// Decoded cover-art cache (see [`CoverCache`]).
+    pub covers: CoverCache,
 }
 
 /// Top-level view enum — mirrors the web app's `View`.
@@ -103,6 +114,7 @@ impl AppState {
             mouse_pos: RwLock::new((0.0, 0.0)),
             mouse_down: RwLock::new(false),
             elapsed: RwLock::new(0.0),
+            covers: Arc::new(RwLock::new(HashMap::new())),
         };
         // Apply initial volume + EQ to the audio backend.
         s.apply_volume();
@@ -149,6 +161,70 @@ impl AppState {
             out.update_eq(settings, audio_core::ENGINE_SAMPLE_RATE as f64);
         }
     }
+
+    /// Lazily load + decode the embedded artwork of a library track into the
+    /// [`CoverCache`]. Idempotent — already-checked tracks return
+    /// immediately. The heavy work (file read + decode + resize) happens on
+    /// the caller's thread: layouts call this at most once per track id per
+    /// session (only when the id is missing from the cache), so a render
+    /// frame pays for it exactly once, never repeatedly.
+    pub fn load_cover(&self, id: &str) {
+        if self.covers.read().contains_key(id) {
+            return;
+        }
+        // Snapshot what we need under the read lock, then release it before
+        // doing I/O — never hold a lock across the decode below.
+        let (path, has_artwork) = {
+            let lib = self.library.read();
+            match lib.get(id) {
+                Some(entry) => (entry.path.clone(), entry.has_artwork),
+                None => {
+                    // Track vanished from the library — remember "no cover"
+                    // so we don't retry it every frame.
+                    self.covers.write().insert(id.to_string(), None);
+                    return;
+                }
+            }
+        };
+        let decoded = if !has_artwork {
+            None
+        } else {
+            read_and_decode_artwork(&path)
+        };
+        self.covers.write().insert(id.to_string(), decoded);
+    }
+}
+
+/// Decode a track's embedded artwork into a Vello-drawable RGBA image,
+/// downscaled so the longest side is at most 512 px (covers are drawn at
+/// thumbnail size; decoding at full resolution would just waste memory).
+fn read_and_decode_artwork(path: &std::path::Path) -> Option<vello::peniko::Image> {
+    let meta = audio_core::metadata::read_from_file(path).ok()?;
+    let artwork = meta.artwork?;
+    let dynamic = image::load_from_memory(&artwork.data).ok()?;
+    let rgba = dynamic.to_rgba8();
+    // Aspect-preserving downscale to ≤512 px on the longest side.
+    let (w, h) = rgba.dimensions();
+    let (tw, th) = if w.max(h) > 512 {
+        let scale = 512.0 / w.max(h) as f32;
+        (
+            (w as f32 * scale).round().max(1.0) as u32,
+            (h as f32 * scale).round().max(1.0) as u32,
+        )
+    } else {
+        (w, h)
+    };
+    let resized = if (tw, th) == (w, h) {
+        rgba
+    } else {
+        image::imageops::resize(&rgba, tw, th, image::imageops::FilterType::Triangle)
+    };
+    Some(vello::peniko::Image::new(
+        vello::peniko::Blob::new(std::sync::Arc::new(resized.into_raw())),
+        vello::peniko::Format::Rgba8,
+        tw,
+        th,
+    ))
 }
 
 use audio_core::Library;

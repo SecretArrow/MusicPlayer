@@ -20,6 +20,8 @@ use crate::ui::{
 };
 use audio_core::LibraryEntry;
 
+use super::draw_track_cover;
+
 /// Sidebar navigation — the six primary destinations.
 const NAV: [(&str, View); 6] = [
     ("Home", View::Home),
@@ -64,6 +66,7 @@ fn draw_track_list(
 ) -> Vec<HitRegion> {
     let mut zones = Vec::new();
     let (text, muted) = (t.text_color(), t.text_muted_color());
+    let (accent, surface) = (t.accent_color(), t.surface_color());
     let entries = library_entries(s, 12);
     let row_h = 40.0;
     let max_rows = (((list_bottom - list_top) / row_h) as usize).clamp(1, 12);
@@ -75,9 +78,17 @@ fn draw_track_list(
             p.fill_rrect(row, 6.0, p.overlay(0.04));
         }
         let cy = y + row_h / 2.0 + 4.0;
+        // Track cover — real artwork when the cache has it (gradient + note
+        // placeholder shows through for artwork-free tracks and during the
+        // one frame the first sighting takes to decode).
+        let cover = Rect::new(list_x + 28.0, y + 8.0, list_x + 56.0, y + row_h - 8.0);
+        p.fill_gradient_v(cover, accent, with_alpha(surface, 0.4), 4.0);
+        if !draw_track_cover(p, s, &e.id, cover, 4.0) {
+            icon_note(p, list_x + 42.0, cy, 12.0, with_alpha(text, 0.85));
+        }
         p.text(
             FontFamily::Sans,
-            list_x,
+            list_x + 64.0,
             cy,
             &format!("{:02}", i + 1),
             11.0,
@@ -85,12 +96,12 @@ fn draw_track_list(
         );
         p.text_trunc(
             FontFamily::Sans,
-            list_x + 36.0,
+            list_x + 100.0,
             cy,
             &e.title,
             14.0,
             text,
-            list_w * 0.42,
+            list_w * 0.34,
         );
         p.text_trunc(
             FontFamily::Sans,
@@ -184,9 +195,13 @@ fn draw_playlist_list(
             p.fill_rrect(row, 6.0, p.overlay(0.04));
         }
         let cy = y + row_h / 2.0 + 4.0;
-        // Cover swatch (gradient placeholder).
+        // Cover swatch — real artwork when the cache has it (gradient
+        // placeholder remains for artwork-free playlists/tracks).
         let swatch = Rect::new(list_x, y + 8.0, list_x + 28.0, y + row_h - 8.0);
         p.fill_rrect(swatch, 4.0, with_alpha(accent, 0.6));
+        if let Some(track_id) = pl.track_ids.first() {
+            draw_track_cover(p, s, track_id, swatch, 4.0);
+        }
         icon_note(p, list_x + 14.0, cy, 12.0, with_alpha(text, 0.85));
         p.text_trunc(
             FontFamily::SansBold,
@@ -238,6 +253,7 @@ fn epoch_suffix() -> u64 {
 pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<HitRegion> {
     let mut zones = Vec::new();
     let np = now_playing(s);
+    let entries = library_entries(s, 12);
     let (text, muted) = (t.text_color(), t.text_muted_color());
     let (accent, surface, border) = (t.accent_color(), t.surface_color(), t.border_color());
 
@@ -274,9 +290,9 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
     zones.push(draw_theme_button(p, t, Point::new(28.0, top - 30.0)));
     p.text(FontFamily::Sans, 52.0, top - 25.0, t.label, 12.0, muted);
 
-    // ---------- toolbar: EQ toggle + folder import ----------
-    // Stack the two action buttons below the theme button so they stay inside
-    // the sidebar and don't collide with the nav list.
+    // ---------- toolbar: EQ toggle + folder/file import ----------
+    // Stack the three action buttons below the theme button so they stay
+    // inside the sidebar and don't collide with the nav list.
     let toolbar_y = top + 8.0;
     let eq_active = *s.show_eq.read();
     zones.push(draw_action_button(
@@ -295,6 +311,15 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
         false,
         UiAction::ImportFolder,
     ));
+    // Import-file mini button — a small chip next to the folder button
+    // (⬆ + FILE label, cyber-agnostic styling) for picking individual
+    // audio files.
+    let file_chip = Rect::new(96.0, toolbar_y - 13.0, 196.0, toolbar_y + 13.0);
+    p.fill_rrect(file_chip, 13.0, p.overlay(0.07));
+    p.stroke(&RoundedRect::from_rect(file_chip, 13.0), 1.0, border);
+    p.text(FontFamily::SansBold, 108.0, toolbar_y + 4.0, "⬆", 12.0, accent);
+    p.text(FontFamily::SansBold, 126.0, toolbar_y + 4.0, "FILE", 11.0, muted);
+    zones.push(HitRegion::new(file_chip, UiAction::ImportFile));
 
     // ---------- main content: branch on active view ----------
     let list_x = sidebar_w + 32.0;
@@ -320,7 +345,6 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
         }
         _ => {
             // Default: library track list.
-            let entries = library_entries(s, 12);
             p.text(FontFamily::SansBold, list_x, 44.0, "Library", 22.0, text);
             let sub = format!("{} tracks · sorted by title", entries.len());
             p.text(FontFamily::Sans, list_x, 66.0, &sub, 12.0, muted);
@@ -342,7 +366,17 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
 
     let cover = Rect::new(16.0, top + 28.0, 76.0, top + 88.0);
     p.fill_gradient_v(cover, accent, with_alpha(surface, 0.4), 8.0);
-    icon_note(p, 46.0, top + 58.0, 24.0, with_alpha(text, 0.85));
+    let cover_track = np
+        .id
+        .clone()
+        .or_else(|| entries.first().map(|e| e.id.clone()));
+    let mut drew_art = false;
+    if let Some(track_id) = &cover_track {
+        drew_art = draw_track_cover(p, s, track_id, cover, 8.0);
+    }
+    if !drew_art {
+        icon_note(p, 46.0, top + 58.0, 24.0, with_alpha(text, 0.85));
+    }
     let title_w = (w * 0.26).clamp(120.0, 300.0);
     p.text_trunc(
         FontFamily::SansBold,

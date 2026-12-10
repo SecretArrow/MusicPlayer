@@ -73,6 +73,39 @@ impl<'s, 'f> Painter<'s, 'f> {
         );
     }
 
+    /// Draw decoded cover artwork filling `rect`, aspect-preserving
+    /// ("cover" semantics: no distortion, overflow crops equally on both
+    /// axes). The caller passes the image from the `AppState.covers` cache;
+    /// a rounded-rect clip keeps the thumbnail corners consistent with the
+    /// gradient fallback elsewhere in the UI.
+    pub fn draw_cover_art(&mut self, rect: Rect, radius: f64, img: &vello::peniko::Image) {
+        let (iw, ih) = (
+            img.width as f64,
+            img.height as f64,
+        );
+        if iw <= 0.0 || ih <= 0.0 || rect.width() <= 0.0 || rect.height() <= 0.0 {
+            return;
+        }
+        // Scale so the image covers the rect, then center (overflow crops).
+        let scale = (rect.width() / iw).max(rect.height() / ih);
+        let draw_w = iw * scale;
+        let draw_h = ih * scale;
+        let off_x = rect.x0 + (rect.width() - draw_w) / 2.0;
+        let off_y = rect.y0 + (rect.height() - draw_h) / 2.0;
+
+        // Clip to the rounded thumbnail rect, draw the image inside the
+        // clip layer, then pop the layer — later drawing stays unaffected.
+        self.scene.push_layer(
+            vello::peniko::BlendMode::from(vello::peniko::Mix::Clip),
+            1.0,
+            self.transform,
+            &RoundedRect::from_rect(rect, radius),
+        );
+        let affine = Affine::translate((off_x, off_y)) * Affine::scale(scale);
+        self.scene.draw_image(img, self.transform * affine);
+        self.scene.pop_layer();
+    }
+
     /// Radial "glow blob" — approximation of the web app's blurred accent divs.
     pub fn glow_blob(&mut self, cx: f64, cy: f64, r: f64, color: Color, alpha: f64) {
         let center = with_alpha(color, alpha);

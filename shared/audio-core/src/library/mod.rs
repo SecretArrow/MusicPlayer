@@ -292,6 +292,20 @@ pub fn scan_dir_into<P: AsRef<Path>>(
     Ok(indexed)
 }
 
+/// Index a single audio file into the library.
+///
+/// Idempotent: if the path is already indexed, the existing entry is
+/// returned as-is (no re-read, no re-insert). Used by the desktop file
+/// import + drag-and-drop flow, where the same file may be dropped twice.
+pub fn add_file(path: &Path, lib: &mut Library) -> Result<LibraryEntry, LibraryError> {
+    if let Some(existing) = lib.find_by_path(path) {
+        return Ok(existing.clone());
+    }
+    let entry = index_one(path)?;
+    lib.upsert(entry.clone());
+    Ok(entry)
+}
+
 fn collect_audio_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     if !dir.is_dir() {
         return Ok(());
@@ -366,6 +380,14 @@ pub type SharedLibrary = Arc<RwLock<Library>>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn add_file_missing_path_is_error() {
+        let mut lib = Library::new();
+        let result = add_file(Path::new("/nonexistent/no-such-file.mp3"), &mut lib);
+        assert!(result.is_err());
+        assert!(lib.entries.is_empty());
+    }
 
     #[test]
     fn library_starts_empty() {
