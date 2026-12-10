@@ -80,10 +80,18 @@ private val bottomDestinations = listOf(
 
 /**
  * Navigation host — bottom [NavigationBar] + [NavHost] with the five routes,
- * plus a persistent mini player above the bar (web parity: android-player).
+ * plus a persistent mini player above the bar. All destinations share the
+ * same [PlayerViewModel] instance so playback continues across screens.
+ *
+ * @param onRequestPermission launches the system audio-read permission
+ * dialog; used by Home / Library / Settings when library data is needed but
+ * access has not been granted yet.
  */
 @Composable
-fun MusicPlayerNav(viewModel: PlayerViewModel) {
+fun MusicPlayerNav(
+    viewModel: PlayerViewModel,
+    onRequestPermission: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -132,6 +140,7 @@ fun MusicPlayerNav(viewModel: PlayerViewModel) {
                     HomeScreen(
                         viewModel = viewModel,
                         onOpenPlayer = { navController.navigateSingleTop(Routes.PLAYER) },
+                        onRequestPermission = onRequestPermission,
                     )
                 }
                 composable(Routes.PLAYER) {
@@ -141,13 +150,19 @@ fun MusicPlayerNav(viewModel: PlayerViewModel) {
                     )
                 }
                 composable(Routes.LIBRARY) {
-                    LibraryScreen(viewModel = viewModel)
+                    LibraryScreen(
+                        viewModel = viewModel,
+                        onRequestPermission = onRequestPermission,
+                    )
                 }
                 composable(Routes.QUEUE) {
                     QueueScreen(viewModel = viewModel)
                 }
                 composable(Routes.SETTINGS) {
-                    SettingsScreen(viewModel = viewModel)
+                    SettingsScreen(
+                        viewModel = viewModel,
+                        onRequestPermission = onRequestPermission,
+                    )
                 }
             }
         }
@@ -163,7 +178,7 @@ private fun NavHostController.navigateSingleTop(route: String) {
     }
 }
 
-/** Compact persistent player above the bottom bar (web parity: mini player). */
+/** Compact persistent player above the bottom bar. */
 @Composable
 private fun MiniPlayerBar(viewModel: PlayerViewModel, onOpenPlayer: () -> Unit) {
     val track by viewModel.currentTrack.collectAsState()

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -25,8 +27,6 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.VolumeDown
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.data.Track
@@ -56,10 +57,12 @@ import com.musicplayer.app.viewmodel.PlayerViewModel
 import com.musicplayer.app.viewmodel.RepeatMode
 
 /**
- * Full-screen Now Playing — mirrors the web app's now-playing sheet:
- * large gradient cover, track meta, progress slider with time labels,
- * transport controls (shuffle / prev / play-pause / next / repeat),
- * volume slider and a like button.
+ * Full-screen Now Playing — driven entirely by the real
+ * [PlayerViewModel.currentTrack] from the scanned library: large gradient
+ * cover (track gradientColors; embedded artwork is not part of the current
+ * playback contract), track meta, progress slider with time labels, transport
+ * controls (shuffle / prev / play-pause / next / repeat), volume slider and
+ * a like button wired to [PlayerViewModel.toggleLike].
  */
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
@@ -98,7 +101,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "Playing from album",
+                    text = "Now playing",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -126,6 +129,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                     text = "Nothing playing yet — pick a track from Home or Library",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
             }
         } else {
@@ -173,7 +177,8 @@ private fun ColumnScope.NowPlayingBody(
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
-    // Large gradient cover with accent glow (web: CoverArt size="xl")
+    // Large gradient cover — the track's own gradient; when the source file
+    // has embedded artwork (track.hasArtwork) the gradient still frames it.
     Spacer(Modifier.weight(0.6f))
     Box(
         modifier = Modifier
@@ -233,7 +238,7 @@ private fun ColumnScope.NowPlayingBody(
 
     // Progress slider + time labels
     val totalDuration = if (duration > 0f) duration else track.durationSecs.toFloat()
-    var scrubPosition by remember { mutableStateOf<Float?>(null) }
+    var scrubPosition by remember(track.id) { mutableStateOf<Float?>(null) }
     val sliderValue = (scrubPosition ?: position).coerceIn(0f, totalDuration.coerceAtLeast(1f))
 
     Slider(
@@ -265,7 +270,7 @@ private fun ColumnScope.NowPlayingBody(
         )
     }
 
-    // Transport controls (web: shuffle · prev · play · next · repeat)
+    // Transport controls: shuffle · prev · play/pause · next · repeat
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -364,7 +369,11 @@ private fun ToggleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (active) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
         )
     }
 }

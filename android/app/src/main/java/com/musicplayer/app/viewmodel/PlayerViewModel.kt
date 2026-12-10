@@ -1,9 +1,23 @@
 package com.musicplayer.app.viewmodel
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.Manifest
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -12,27 +26,34 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import com.musicplayer.app.data.DemoTracks
 import com.musicplayer.app.data.EqPresets
 import com.musicplayer.app.data.EqSettings
+import com.musicplayer.app.data.LibraryRepository
 import com.musicplayer.app.data.Persistence
+import com.musicplayer.app.data.Playlist
+import com.musicplayer.app.data.PlaylistRepository
 import com.musicplayer.app.data.Track
-import com.musicplayer.app.data.allTrackIds
-import com.musicplayer.app.data.findTrackById
 import com.musicplayer.app.media.MusicPlayerMediaService
 import com.musicplayer.app.media.NativeEngine
 import com.musicplayer.app.media.NativeEqMapper
+import com.musicplayer.app.media.SharedLibraryState
 import com.musicplayer.app.ui.theme.ThemeManager
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Repeat modes — mirrors `RepeatMode` ("off" | "all" | "one") in the web store. */
+/** Repeat modes: "off" | "all" | "one" (one value per user-facing repeat button state). */
 enum class RepeatMode { OFF, ALL, ONE }
 
 /** Queue snapshot: ordered track ids + the index of the currently playing item. */
@@ -45,13 +66,87 @@ data class QueueState(
 }
 
 /**
- * Single source of truth for playback state — the Android port of the web
- * app's zustand `player-store`.
+ * Process-wide bus carrying the current equalizer snapshot from
+ * [PlayerViewModel] to [com.musicplayer.app.media.MusicPlayerMediaService].
  *
- * Talks to [MusicPlayerMediaService] through a Media3 [MediaController]
- * connection. Until the controller is connected (or if connection fails),
- * state is advanced locally so the UI still behaves like the web demo.
- * All state is exposed as [StateFlow]s consumed via `collectAsState()`.
+ * The ViewModel only owns a [MediaController] — it never sees the service's
+ * ExoPlayer instance — so it cannot attach a [com.musicplayer.app.media.RealEqEffect]
+ * itself. Instead it publishes every EQ change here; the media service collects
+ * `EqBus.current` and applies it to its own RealEqEffect (which is attached to
+ * the service-side ExoPlayer). This keeps a single source of truth for EQ
+ * state while leaving the audio-side wiring to the service.
+ */
+object EqBus {
+    val current: MutableStateFlow<EqSettings?> = MutableStateFlow(null)
+}
+
+/**
+ * Playback preferences (volume / speed / crossfade / audio quality) persisted
+ * in a dedicated DataStore owned by this file, so no other file has to change
+ * to support them. Theme, EQ, likes, history and last-played remain in
+ * [Persistence] (the main "musicplayer_prefs" store).
+ */
+private data class PlaybackPrefs(
+    val volume: Float = 0.8f,
+    val playbackSpeed: Float = 1f,
+    val crossfade: Boolean = false,
+    val audioQuality: String = "high",
+)
+
+private val Context.playbackPrefs by preferencesDataStore(name = "player_playback_prefs")
+
+private object PlaybackPrefsStore {
+    private val KEY_VOLUME = floatPreferencesKey("volume")
+    private val KEY_SPEED = floatPreferencesKey("playback_speed")
+    private val KEY_CROSSFADE = booleanPreferencesKey("crossfade_enabled")
+    private val KEY_QUALITY = stringPreferencesKey("audio_quality")
+
+    suspend fun read(context: Context): PlaybackPrefs {
+        val prefs = context.playbackPrefs.data.first()
+        return PlaybackPrefs(
+            volume = (prefs[KEY_VOLUME] ?: 0.8f).coerceIn(0f, 1f),
+            playbackSpeed = (prefs[KEY_SPEED] ?: 1f).coerceIn(0.5f, 2f),
+            crossfade = prefs[KEY_CROSSFADE] ?: false,
+            audioQuality = prefs[KEY_QUALITY] ?: "high",
+        )
+    }
+
+    suspend fun saveVolume(context: Context, volume: Float) {
+        context.playbackPrefs.edit { it[KEY_VOLUME] = volume }
+    }
+
+    suspend fun savePlaybackSpeed(context: Context, speed: Float) {
+        context.playbackPrefs.edit { it[KEY_SPEED] = speed }
+    }
+
+    suspend fun saveCrossfade(context: Context, enabled: Boolean) {
+        context.playbackPrefs.edit { it[KEY_CROSSFADE] = enabled }
+    }
+
+    suspend fun saveAudioQuality(context: Context, quality: String) {
+        context.playbackPrefs.edit { it[KEY_QUALITY] = quality }
+    }
+}
+
+/** Default gradient pair for tracks imported through SAF (no known artwork). */
+private val DEFAULT_TRACK_COVER = listOf("#7C3AED" to "#DB2777")
+
+/** File extensions treated as audio when the provider gives no audio/* mime type. */
+private val AUDIO_EXTENSIONS = setOf(
+    "mp3", "m4a", "flac", "ogg", "oga", "wav", "aac", "opus", "wma", "aiff", "mid", "midi",
+)
+
+/**
+ * Single source of truth for app state — playback, library, playlists,
+ * permissions and user preferences.
+ *
+ * Playback is driven by [MusicPlayerMediaService] through a Media3
+ * [MediaController]; every action is forwarded to the controller when it is
+ * connected. The library is real device content: tracks come either from the
+ * persisted DataStore library ([LibraryRepository.readLibrary]) or from live
+ * MediaStore scans / SAF imports, and playback uses each track's real
+ * content [Track.uri]. All state is exposed as [StateFlow]s consumed via
+ * `collectAsState()`.
  */
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -59,7 +154,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ---------------------------------------------------------------- state
 
-    private val _queue = MutableStateFlow(QueueState(allTrackIds(), 0))
+    private val _queue = MutableStateFlow(QueueState())
     val queue: StateFlow<QueueState> = _queue.asStateFlow()
 
     private val _isPlaying = MutableStateFlow(false)
@@ -104,20 +199,41 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _controllerConnected = MutableStateFlow(false)
     val controllerConnected: StateFlow<Boolean> = _controllerConnected.asStateFlow()
 
+    // -------------------------------------------------- real library state
+
+    /** The real track library (persisted + scanned/imported device content). */
+    private val _library = MutableStateFlow<List<Track>>(emptyList())
+    val library: StateFlow<List<Track>> = _library.asStateFlow()
+
+    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
+    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
+
+    /** Human-readable scan status; null when no scan/import is in flight. */
+    private val _scanProgress = MutableStateFlow<String?>(null)
+    val scanProgress: StateFlow<String?> = _scanProgress.asStateFlow()
+
+    /** True while the audio-read permission has not been granted. */
+    private val _permissionNeeded = MutableStateFlow(false)
+    val permissionNeeded: StateFlow<Boolean> = _permissionNeeded.asStateFlow()
+
     /** Track resolved for the current queue position (or null when queue is empty). */
-    val currentTrack: StateFlow<Track?> = _queue
-        .map { state -> state.currentId?.let { findTrackById(it) } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val currentTrack: StateFlow<Track?> = combine(_queue, _library) { state, lib ->
+        state.currentId?.let { id -> lib.firstOrNull { it.id == id } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val currentTrackId: StateFlow<String?> = _queue
         .map { it.currentId }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Resolves a track from the current library (used by screens and playback). */
+    fun trackById(id: String): Track? = _library.value.firstOrNull { it.id == id }
 
     // ------------------------------------------------------------ media link
 
     private var mediaController: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingStartPositionMs: Long = 0L
+    private var scanJob: Job? = null
 
     private val controllerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -133,7 +249,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             _position.value = 0f
             // Record a play for every transition except playlist reshuffles.
-            // (MEDIA_ITEM_TRANSITION_REASON_SEEKED does not exist in media3 1.5.1.)
             if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
                 recordPlay(id)
             }
@@ -141,6 +256,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY) {
+                // Prefer the real duration reported by the decoder once ready.
                 mediaController?.duration?.takeIf { it > 0 }?.let {
                     _duration.value = it / 1000f
                 }
@@ -161,9 +277,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     init {
-        // Load the Rust audio-core cdylib. The player keeps using ExoPlayer
-        // for transport, but EQ/volume changes are mirrored to the Rust
-        // engine so the biquad math is identical to desktop.
+        // Load the Rust audio-core cdylib. ExoPlayer remains the transport; EQ
+        // and volume changes are mirrored to the Rust engine so the biquad
+        // math matches desktop, and EQ is additionally published on EqBus for
+        // the media service's RealEqEffect.
         NativeEngine.ensureInitialised()
         viewModelScope.launch {
             restorePersistedState()
@@ -172,7 +289,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { positionPoller() }
     }
 
-    /** Streams position/duration while playing; also simulates local playback. */
+    /**
+     * Streams position/duration from the connected controller and persists the
+     * playback position every ~5 seconds. Without a controller nothing is
+     * reported — there is no local clock fallback.
+     */
     private suspend fun positionPoller() {
         var tick = 0
         while (true) {
@@ -181,48 +302,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _position.value = controller.currentPosition / 1000f
                 val d = controller.duration
                 if (d > 0) _duration.value = d / 1000f
-                // Persist playback position roughly every 5 seconds.
                 tick++
                 if (tick % 20 == 0) {
                     currentTrack.value?.let {
                         Persistence.saveLastPlayed(appContext, it.id, _position.value)
                     }
                 }
-            } else if (_isPlaying.value) {
-                // Simulated clock — keeps the UI fully functional like the web demo.
-                val dur = _duration.value
-                val next = _position.value + 0.25f
-                if (dur > 0f && next >= dur) {
-                    _position.value = 0f
-                    if (_repeat.value == RepeatMode.ONE) {
-                        _duration.value = currentTrack.value?.durationSecs?.toFloat() ?: dur
-                    } else if (canAdvance()) {
-                        _queue.value = advanceIndex(+1)
-                        currentTrack.value?.let { recordPlay(it.id) }
-                    } else {
-                        _isPlaying.value = false
-                    }
-                } else {
-                    _position.value = next
-                }
             }
             delay(250)
         }
-    }
-
-    private fun canAdvance(): Boolean {
-        val state = _queue.value
-        if (state.ids.isEmpty()) return false
-        return state.currentIndex + 1 < state.ids.size || _repeat.value == RepeatMode.ALL
-    }
-
-    private fun advanceIndex(step: Int): QueueState {
-        val state = _queue.value
-        if (state.ids.isEmpty()) return state
-        var index = state.currentIndex + step
-        if (index >= state.ids.size) index = 0
-        if (index < 0) index = state.ids.size - 1
-        return state.copy(currentIndex = index)
     }
 
     private fun connectController() {
@@ -241,8 +329,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _controllerConnected.value = true
                     // Mirror the restored queue + resume position into the session.
                     syncQueueToController(pendingStartPositionMs)
+                    // Apply the persisted volume/speed to the real session.
+                    controller.volume = _volume.value
+                    controller.setPlaybackSpeed(_playbackSpeed.value)
                 } catch (t: Throwable) {
-                    Log.w(TAG, "MediaController connection failed — falling back to simulated playback", t)
+                    Log.w(TAG, "MediaController connection failed — playback controls unavailable", t)
                 }
             }, ContextCompat.getMainExecutor(appContext))
         } catch (t: Throwable) {
@@ -253,7 +344,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun syncQueueToController(startPositionMs: Long = 0L) {
         val controller = mediaController ?: return
         val state = _queue.value
-        if (state.ids.isEmpty()) return
+        if (state.ids.isEmpty() || state.currentIndex < 0) return
         controller.setMediaItems(
             state.ids.map(::mediaItemFor),
             state.currentIndex.coerceIn(0, state.ids.size - 1),
@@ -261,9 +352,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    /**
+     * Builds a [MediaItem] from a real library track. The URI is the track's
+     * actual content URI (MediaStore or SAF document) so ExoPlayer streams the
+     * real audio; MediaMetadata carries title/artist/album/genre for the
+     * notification and Android Auto display.
+     */
     private fun mediaItemFor(trackId: String): MediaItem {
-        val track = findTrackById(trackId)
-        val songIndex = DemoTracks.indexOfFirst { it.id == trackId }.coerceAtLeast(0)
+        val track = trackById(trackId)
         val metadata = MediaMetadata.Builder()
             .setTitle(track?.title ?: trackId)
             .setArtist(track?.artist)
@@ -272,7 +368,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             .build()
         return MediaItem.Builder()
             .setMediaId(trackId)
-            .setUri("https://www.soundhelix.com/examples/mp3/SoundHelix-Song-${songIndex + 1}.mp3")
+            .setUri(track?.uri)
             .setMediaMetadata(metadata)
             .build()
     }
@@ -281,34 +377,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * Starts a track. [queueIds] defines the queue; when omitted the full
-     * demo library is used (web: `playTrack(trackId, queueIds)`).
+     * library is used. Requires the media controller to be connected; until
+     * then the call only updates local state.
      */
     fun playTrack(trackId: String, queueIds: List<String>? = null) {
-        val ids = queueIds ?: allTrackIds()
+        val ids = queueIds ?: _library.value.map { it.id }
         if (ids.isEmpty()) return
         val index = ids.indexOf(trackId).let { if (it >= 0) it else 0 }
         _queue.value = QueueState(ids, index)
         _position.value = 0f
-        findTrackById(trackId)?.let { _duration.value = it.durationSecs.toFloat() }
+        trackById(trackId)?.durationSecs?.toFloat()?.takeIf { it > 0f }?.let {
+            _duration.value = it
+        }
 
         val controller = mediaController
         if (controller != null) {
             controller.setMediaItems(ids.map(::mediaItemFor), index, 0L)
             controller.prepare()
             controller.play()
-        } else {
-            _isPlaying.value = true
         }
         recordPlay(trackId)
     }
 
     fun togglePlayPause() {
-        val controller = mediaController
-        if (controller != null) {
-            if (controller.isPlaying) controller.pause() else controller.play()
-        } else {
-            _isPlaying.value = !_isPlaying.value
-        }
+        val controller = mediaController ?: return
+        if (controller.isPlaying) controller.pause() else controller.play()
     }
 
     fun next() {
@@ -359,17 +452,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val clamped = index.coerceIn(0, state.ids.size - 1)
         _queue.value = state.copy(currentIndex = clamped)
         _position.value = 0f
-        _duration.value = findTrackById(state.ids[clamped])?.durationSecs?.toFloat() ?: 0f
+        trackById(state.ids[clamped])?.durationSecs?.toFloat()?.takeIf { it > 0f }?.let {
+            _duration.value = it
+        }
 
         val controller = mediaController
         if (controller != null) {
             controller.seekTo(clamped, 0L)
             if (restart || !controller.isPlaying) controller.play()
-        } else {
-            _isPlaying.value = true
-            if (restart) {
-                state.ids.getOrNull(clamped)?.let(::recordPlay)
-            }
         }
     }
 
@@ -395,7 +485,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** off → all → one → off (mirrors `cycleRepeat` in the web store). */
+    /** off → all → one → off. */
     fun cycleRepeat() {
         setRepeat(
             when (_repeat.value) {
@@ -412,25 +502,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         mediaController?.volume = clamped
         // Mirror to the Rust engine so the EQ chain's pre-amp scales accordingly.
         NativeEngine.player()?.setVolume(clamped)
+        viewModelScope.launch { PlaybackPrefsStore.saveVolume(appContext, clamped) }
     }
 
     fun setPlaybackSpeed(rate: Float) {
         val clamped = rate.coerceIn(0.5f, 2f)
         _playbackSpeed.value = clamped
         mediaController?.setPlaybackSpeed(clamped)
+        viewModelScope.launch { PlaybackPrefsStore.savePlaybackSpeed(appContext, clamped) }
     }
 
+    /**
+     * Crossfade is persisted as a user preference only. A single ExoPlayer
+     * instance cannot crossfade between two MediaItems (that needs two
+     * simultaneous players), so toggling it does not alter the audio path.
+     */
     fun setCrossfade(enabled: Boolean) {
         _crossfade.value = enabled
-        // ExoPlayer has no built-in crossfade between MediaItems; this is a
-        // user preference persisted for future renderer integration.
+        viewModelScope.launch { PlaybackPrefsStore.saveCrossfade(appContext, enabled) }
     }
 
+    /**
+     * Audio quality is persisted as a preference. All local files are decoded
+     * from their native format — there is no separate lower-quality decode
+     * pipeline to switch to, so this is a stored choice, not a runtime switch.
+     */
     fun setAudioQuality(quality: String) {
+        if (quality !in QUALITIES) return
         _audioQuality.value = quality
-        // Quality is recorded as a preference. ExoPlayer adapts the
-        // selected MediaItem URL; the Rust engine's lowpass is applied
-        // when it is the active renderer (see MusicPlayerMediaService).
+        viewModelScope.launch { PlaybackPrefsStore.saveAudioQuality(appContext, quality) }
     }
 
     // ---------------------------------------------------------- equalizer
@@ -468,13 +568,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Push the current EQ snapshot into the Rust audio-core engine. The
-     * ExoPlayer audio path is unaffected — ExoPlayer has no per-band EQ
-     * API — so EQ changes only take audible effect when the Rust engine
-     * is the active renderer (desktop parity path). ExoPlayer remains the
-     * source of truth for playback transport.
+     * Publishes the EQ snapshot on two real paths:
+     * 1. [EqBus] — the media service collects it and applies it to its
+     *    RealEqEffect, which is attached to the service's ExoPlayer (the VM
+     *    only holds a MediaController and cannot attach the effect itself).
+     * 2. The Rust audio-core engine — the desktop-parity/debug path, so the
+     *    same biquad math runs when the Rust engine is active.
      */
     private fun pushEqToNative() {
+        EqBus.current.value = _eq.value
         val player = NativeEngine.player() ?: return
         val rustEq = NativeEqMapper.toRust(_eq.value)
         runCatching { player.setEq(rustEq) }
@@ -484,6 +586,368 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun persistEq() {
         val snapshot = _eq.value
         viewModelScope.launch { Persistence.saveEq(appContext, snapshot) }
+    }
+
+    // ------------------------------------------------------ permissions
+
+    /** Permission required to read device audio for this OS version. */
+    private fun audioPermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    /** True when the audio-read permission is currently granted. */
+    fun hasAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(appContext, audioPermission()) ==
+            PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Asks the OS for the audio-read permission using the Activity's classic
+     * [Activity.requestPermissions] path (works on every API level; no
+     * ActivityResult launcher registration is required). The grant lands in
+     * the Activity's `onRequestPermissionsResult`, which the ViewModel cannot
+     * see directly — so a short poll watches for the grant, then refreshes
+     * [permissionNeeded] and triggers a first scan when the library is empty.
+     */
+    fun requestPermission(activity: Activity) {
+        if (hasAudioPermission()) {
+            _permissionNeeded.value = false
+            return
+        }
+        activity.requestPermissions(arrayOf(audioPermission()), PERMISSION_REQUEST_CODE)
+        viewModelScope.launch {
+            val deadline = System.currentTimeMillis() + PERMISSION_POLL_TIMEOUT_MS
+            while (System.currentTimeMillis() < deadline) {
+                if (hasAudioPermission()) {
+                    _permissionNeeded.value = false
+                    // Permission landed — refresh the device scan.
+                    scanDeviceMusic()
+                    return@launch
+                }
+                delay(PERMISSION_POLL_INTERVAL_MS)
+            }
+        }
+    }
+
+    // ------------------------------------------------------ scan / import
+
+    /**
+     * Scans device audio via MediaStore ([LibraryRepository.loadDeviceMusic]),
+     * persists the result and publishes it to the library StateFlow and
+     * [SharedLibraryState] (the media service builds its browse tree from it).
+     */
+    fun scanDeviceMusic() {
+        if (scanJob?.isActive == true) return
+        scanJob = viewModelScope.launch {
+            _scanProgress.value = "Scanning device music…"
+            try {
+                val repo = LibraryRepository.get(appContext)
+                val tracks = withContext(Dispatchers.IO) { repo.loadDeviceMusic() }
+                if (tracks.isEmpty()) {
+                    _library.value = emptyList()
+                    SharedLibraryState.tracks.value = emptyList()
+                    _scanProgress.value = "No tracks found on device"
+                } else {
+                    withContext(Dispatchers.IO) { repo.saveLibrary(appContext, tracks) }
+                    _library.value = tracks
+                    SharedLibraryState.tracks.value = tracks
+                    _scanProgress.value = null
+                }
+                SharedLibraryState.initialized.value = true
+            } catch (t: Throwable) {
+                Log.w(TAG, "Device scan failed", t)
+                _scanProgress.value = null
+            }
+        }
+    }
+
+    /**
+     * Imports audio from a folder chosen with ACTION_OPEN_DOCUMENT_TREE.
+     * The tree is walked manually via [DocumentsContract] (no extra
+     * dependency): every document is checked for an audio mime type or a
+     * known audio extension, directories are traversed recursively, and each
+     * audio file's metadata is read with [MediaMetadataRetriever] before being
+     * added to the persisted library.
+     */
+    fun importFromFolder(uri: Uri) {
+        viewModelScope.launch {
+            _scanProgress.value = "Importing folder…"
+            try {
+                val imported = withContext(Dispatchers.IO) { importTree(uri) }
+                mergeImported(imported)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Folder import failed", t)
+                _scanProgress.value = null
+            }
+        }
+    }
+
+    /** Imports explicit audio documents chosen with ACTION_OPEN_DOCUMENT. */
+    fun importFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            _scanProgress.value = "Importing ${uris.size} file(s)…"
+            try {
+                val imported = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        val name = queryDisplayName(uri)
+                        val mime = appContext.contentResolver.getType(uri)
+                        if (isAudioDocument(name, mime)) buildTrackFromUri(uri, name) else null
+                    }
+                }
+                mergeImported(imported)
+            } catch (t: Throwable) {
+                Log.w(TAG, "File import failed", t)
+                _scanProgress.value = null
+            }
+        }
+    }
+
+    /** Removes a track from the persisted library, state flows and session queue. */
+    fun removeTrack(id: String) {
+        viewModelScope.launch {
+            try {
+                val repo = LibraryRepository.get(appContext)
+                withContext(Dispatchers.IO) { repo.removeFromLibrary(appContext, id) }
+                val updated = withContext(Dispatchers.IO) { repo.readLibrary(appContext) }
+                _library.value = updated
+                SharedLibraryState.tracks.value = updated
+
+                val state = _queue.value
+                if (id in state.ids) {
+                    val oldIndex = state.ids.indexOf(id)
+                    val wasCurrent = oldIndex == state.currentIndex
+                    val newIds = state.ids.toMutableList().also { it.removeAt(oldIndex) }
+                    val newIndex = when {
+                        !wasCurrent && oldIndex < state.currentIndex -> state.currentIndex - 1
+                        !wasCurrent -> state.currentIndex
+                        newIds.isEmpty() -> -1
+                        else -> oldIndex.coerceAtMost(newIds.size - 1)
+                    }
+                    _queue.value = QueueState(newIds, newIndex)
+                    // Re-sync the session playlist without the removed item.
+                    val controller = mediaController
+                    if (controller != null) {
+                        if (newIds.isEmpty()) {
+                            controller.clearMediaItems()
+                        } else {
+                            controller.setMediaItems(newIds.map(::mediaItemFor), newIndex.coerceAtLeast(0), 0L)
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "removeTrack failed", t)
+            }
+        }
+    }
+
+    /** Adds imported tracks to the persisted library and refreshes every flow. */
+    private suspend fun mergeImported(imported: List<Track>) {
+        if (imported.isEmpty()) {
+            _scanProgress.value = "No audio files found in selection"
+            return
+        }
+        val repo = LibraryRepository.get(appContext)
+        withContext(Dispatchers.IO) { repo.addToLibrary(appContext, imported) }
+        val merged = withContext(Dispatchers.IO) { repo.readLibrary(appContext) }
+        _library.value = merged
+        SharedLibraryState.tracks.value = merged
+        SharedLibraryState.initialized.value = true
+        _scanProgress.value = null
+    }
+
+    /**
+     * Depth-first walk of a SAF document tree collecting audio tracks.
+     * Guards ([MAX_IMPORT_ENTRIES], [MAX_IMPORT_TRACKS]) keep runaway trees
+     * from blocking the import forever.
+     */
+    private fun importTree(treeUri: Uri): List<Track> {
+        val resolver = appContext.contentResolver
+        val rootDocId: String = DocumentsContract.getTreeDocumentId(treeUri)
+        val found = mutableListOf<Track>()
+        val pending = ArrayDeque<String>()
+        pending.addLast(rootDocId)
+        var visited = 0
+
+        while (pending.isNotEmpty() && found.size < MAX_IMPORT_TRACKS) {
+            val parentDocId = pending.removeFirst()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+                ?: continue
+            val cursor = resolver.query(childrenUri, null, null, null, null) ?: continue
+            cursor.use { c ->
+                val idCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (idCol < 0) return found
+                while (c.moveToNext() && found.size < MAX_IMPORT_TRACKS) {
+                    if (++visited > MAX_IMPORT_ENTRIES) return found
+                    val docId = c.getString(idCol) ?: continue
+                    val name = if (nameCol >= 0) c.getString(nameCol) else null
+                    val mime = if (mimeCol >= 0) c.getString(mimeCol) else null
+                    if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        pending.addLast(docId)
+                    } else if (isAudioDocument(name, mime)) {
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        found.add(buildTrackFromUri(docUri, name))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /** Audio if the provider says audio/* or the extension is a known audio type. */
+    private fun isAudioDocument(displayName: String?, mimeType: String?): Boolean {
+        if (mimeType != null && mimeType.startsWith("audio/")) return true
+        if (displayName == null) return false
+        val ext = displayName.substringAfterLast('.', "").lowercase(Locale.US)
+        return ext in AUDIO_EXTENSIONS
+    }
+
+    /** Display name via ContentResolver (OpenableColumns), or null. */
+    private fun queryDisplayName(uri: Uri): String? {
+        runCatching {
+            appContext.contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) return c.getString(idx)
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Builds a [Track] from a real content URI. Metadata (title/artist/album/
+     * genre/year/duration/bitrate) comes from [MediaMetadataRetriever]; the
+     * SAF display name is the title fallback. The document URI doubles as the
+     * stable id so re-imports dedupe naturally.
+     */
+    private fun buildTrackFromUri(uri: Uri, displayName: String?): Track {
+        var title: String? = null
+        var artist: String? = null
+        var album: String? = null
+        var genre: String? = null
+        var year = 0
+        var durationMs = 0L
+        var bitrateKbps = 0
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(appContext, uri)
+                title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                genre = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                year = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                    ?.toIntOrNull() ?: 0
+                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0L
+                bitrateKbps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                    ?.toLongOrNull()?.div(1000L)?.toInt() ?: 0
+            } finally {
+                retriever.release()
+            }
+        }
+        val fallbackTitle = displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+        return Track(
+            id = uri.toString(),
+            title = title ?: fallbackTitle ?: "Unknown Title",
+            artist = artist ?: "Unknown Artist",
+            album = album ?: "Unknown Album",
+            genre = genre ?: "",
+            year = year,
+            durationSecs = (durationMs / 1000L).toInt(),
+            uri = uri.toString(),
+            hasArtwork = false,
+            trackNumber = 0,
+            bitrateKbps = bitrateKbps,
+            sampleRate = 0,
+            addedAtSecs = System.currentTimeMillis() / 1000L,
+            cover = DEFAULT_TRACK_COVER,
+        )
+    }
+
+    // ------------------------------------------------------------ playlists
+
+    fun createPlaylist(title: String, description: String, firstTrackIds: List<String> = emptyList()) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    PlaylistRepository.get(appContext)
+                        .createPlaylist(title, description, firstTrackIds)
+                }
+                refreshPlaylists()
+            }.onFailure { Log.w(TAG, "createPlaylist failed", it) }
+        }
+    }
+
+    fun renamePlaylist(playlistId: String, newTitle: String) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    PlaylistRepository.get(appContext).renamePlaylist(playlistId, newTitle)
+                }
+                refreshPlaylists()
+            }.onFailure { Log.w(TAG, "renamePlaylist failed", it) }
+        }
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    PlaylistRepository.get(appContext).deletePlaylist(playlistId)
+                }
+                refreshPlaylists()
+            }.onFailure { Log.w(TAG, "deletePlaylist failed", it) }
+        }
+    }
+
+    fun addTrackToPlaylist(playlistId: String, trackId: String) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    PlaylistRepository.get(appContext).addTrackToPlaylist(playlistId, trackId)
+                }
+                refreshPlaylists()
+            }.onFailure { Log.w(TAG, "addTrackToPlaylist failed", it) }
+        }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    PlaylistRepository.get(appContext).removeTrackFromPlaylist(playlistId, trackId)
+                }
+                refreshPlaylists()
+            }.onFailure { Log.w(TAG, "removeTrackFromPlaylist failed", it) }
+        }
+    }
+
+    fun reorderPlaylist(playlistId: String, newOrder: List<String>) {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    PlaylistRepository.get(appContext).reorder(playlistId, newOrder)
+                }
+                refreshPlaylists()
+            }.onFailure { Log.w(TAG, "reorderPlaylist failed", it) }
+        }
+    }
+
+    fun playlistById(id: String): Playlist? = _playlists.value.firstOrNull { it.id == id }
+
+    /** Reloads playlists from the repository into state + SharedLibraryState. */
+    private suspend fun refreshPlaylists() {
+        val latest = withContext(Dispatchers.IO) { PlaylistRepository.get(appContext).playlists() }
+        _playlists.value = latest
+        SharedLibraryState.playlists.value = latest
     }
 
     // ------------------------------------------------------------- library
@@ -535,6 +999,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     // ------------------------------------------------------------- restore
 
+    /**
+     * Restores everything the user previously chose: theme, EQ, likes and
+     * history from the main store; volume/speed/crossfade/quality from the
+     * playback store; the persisted track library; the saved queue position
+     * (queue + resume offset) when the last-played track still exists; and
+     * the audio permission status (an empty library is never auto-scanned —
+     * the UI drives [scanDeviceMusic] after asking for permission).
+     */
     private suspend fun restorePersistedState() {
         val snapshot = Persistence.read(appContext)
 
@@ -544,22 +1016,43 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _playCounts.value = snapshot.playCounts
         _recentPlayed.value = snapshot.recentIds
 
-        // Push the restored EQ + volume to the Rust engine so the biquad
-        // chain matches what the user last saved.
+        val prefs = PlaybackPrefsStore.read(appContext)
+        _volume.value = prefs.volume
+        _playbackSpeed.value = prefs.playbackSpeed
+        _crossfade.value = prefs.crossfade
+        _audioQuality.value = prefs.audioQuality
+
+        // Push the restored EQ + volume: EqBus feeds the service's RealEqEffect,
+        // the Rust engine mirror keeps desktop-parity biquads in sync.
         pushEqToNative()
         NativeEngine.player()?.setVolume(_volume.value)
 
-        val state = _queue.value
+        // Real library: persisted device content. Empty simply means the user
+        // has not scanned/imported yet — no auto-scan happens here.
+        val persisted = withContext(Dispatchers.IO) {
+            runCatching { LibraryRepository.get(appContext).readLibrary(appContext) }
+                .getOrDefault(emptyList())
+        }
+        _library.value = persisted
+        SharedLibraryState.tracks.value = persisted
+        SharedLibraryState.initialized.value = persisted.isNotEmpty()
+        refreshPlaylists()
+
+        _permissionNeeded.value = !hasAudioPermission()
+
+        // Restore the queue only when the last-played track still exists.
+        val libraryIds = persisted.map { it.id }
         val restoredIndex = snapshot.lastTrackId
-            ?.let { state.ids.indexOf(it) }
+            ?.let { libraryIds.indexOf(it) }
             ?.takeIf { it >= 0 }
-            ?: state.currentIndex
-        _queue.value = state.copy(currentIndex = restoredIndex)
-        _position.value = snapshot.lastPositionSec
-        _duration.value = state.ids.getOrNull(restoredIndex)
-            ?.let { findTrackById(it)?.durationSecs?.toFloat() }
-            ?: 0f
-        pendingStartPositionMs = (snapshot.lastPositionSec * 1000).toLong()
+        if (restoredIndex != null) {
+            _queue.value = QueueState(libraryIds, restoredIndex)
+            _position.value = snapshot.lastPositionSec
+            _duration.value = persisted[restoredIndex].durationSecs.toFloat()
+            pendingStartPositionMs = (snapshot.lastPositionSec * 1000).toLong()
+        } else {
+            _queue.value = QueueState()
+        }
     }
 
     override fun onCleared() {
@@ -573,8 +1066,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     companion object {
         private const val TAG = "PlayerViewModel"
         private const val RESTART_THRESHOLD_SEC = 3f
+        private const val PERMISSION_REQUEST_CODE = 4701
+        private const val PERMISSION_POLL_TIMEOUT_MS = 15_000L
+        private const val PERMISSION_POLL_INTERVAL_MS = 500L
+        private const val MAX_IMPORT_TRACKS = 2000
+        private const val MAX_IMPORT_ENTRIES = 20_000
         const val QUALITY_LOW = "low"
         const val QUALITY_HIGH = "high"
         const val QUALITY_LOSSLESS = "lossless"
+        private val QUALITIES = setOf(QUALITY_LOW, QUALITY_HIGH, QUALITY_LOSSLESS)
     }
 }

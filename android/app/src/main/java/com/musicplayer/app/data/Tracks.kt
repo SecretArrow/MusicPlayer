@@ -2,6 +2,28 @@ package com.musicplayer.app.data
 
 import androidx.compose.ui.graphics.Color
 
+/**
+ * Fallback presentation constants — the only "demo-looking" values left in the
+ * data layer. Every consumer that has no real metadata uses these so the UI
+ * never renders blank strings, while real covers (embedded artwork) replace
+ * them once metadata extraction runs.
+ */
+object TrackDefaults {
+    /** Gradient used when a track exposes no embedded artwork. */
+    val FALLBACK_GRADIENT: List<Pair<String, String>> =
+        listOf("#6366f1" to "#8b5cf6", "#8b5cf6" to "#d946ef")
+
+    const val UNKNOWN_ARTIST = "Unknown artist"
+    const val UNKNOWN_ALBUM = "Unknown album"
+    const val UNKNOWN_GENRE = "Genre: —"
+    const val UNKNOWN_YEAR = 0
+}
+
+/**
+ * A real audio track resolvable through [uri] (SAF/content URI string from
+ * MediaStore or the document picker). Presentation fields are derived from
+ * real metadata where available and fall back to [TrackDefaults] otherwise.
+ */
 data class Track(
     val id: String,
     val title: String,
@@ -10,7 +32,14 @@ data class Track(
     val genre: String,
     val year: Int,
     val durationSecs: Int,
-    val cover: List<Pair<String, String>>,
+    val cover: List<Pair<String, String>> = TrackDefaults.FALLBACK_GRADIENT,
+    /** SAF/content URI string the player resolves to open this track. */
+    val uri: String = "",
+    val hasArtwork: Boolean = false,
+    val trackNumber: Int = 0,
+    val bitrateKbps: Int = 0,
+    val sampleRate: Int = 0,
+    val addedAtSecs: Long = 0L,
 ) {
     val durationLabel: String
         get() = "${durationSecs / 60}:${(durationSecs % 60).toString().padStart(2, '0')}"
@@ -28,32 +57,3 @@ data class Track(
     val accentColor: Color
         get() = gradientColors.first()
 }
-
-/** Mirrors the web app's `findTrack(id)`. */
-fun findTrackById(id: String): Track? = DemoTracks.firstOrNull { it.id == id }
-
-fun allTrackIds(): List<String> = DemoTracks.map { it.id }
-
-/**
- * Demo tracks — mirrors the web app's `src/data/music.ts` (8 SoundHelix tracks).
- *
- * Real audio URLs are royalty-free samples from soundhelix.com.
- */
-val DemoTracks: List<Track> = listOf(
-    Track("t1", "Midnight Pulse", "Aurora Bay", "Neon Horizons", "Synthwave", 2024, 372,
-        listOf("#7C3AED" to "#DB2777")),
-    Track("t2", "Coastline Drift", "The Pine Hearts", "Salt & Sun", "Indie Folk", 2023, 426,
-        listOf("#0EA5E9" to "#10B981")),
-    Track("t3", "Velvet Static", "Nora Cassette", "Analog Dreams", "R&B / Soul", 2025, 297,
-        listOf("#F59E0B" to "#EF4444")),
-    Track("t4", "Crystal Caverns", "Lumen Tide", "Deep Waters", "Ambient", 2024, 348,
-        listOf("#06B6D4" to "#3B82F6")),
-    Track("t5", "Brass & Embers", "The Hollow Quartet", "Smoke Signals", "Jazz", 2022, 391,
-        listOf("#B45309" to "#7C2D12")),
-    Track("t6", "Gravity Falls", "Echo Field", "Orbit", "Alt Rock", 2025, 412,
-        listOf("#1E40AF" to "#5B21B6")),
-    Track("t7", "Saffron Skies", "Mira Sol", "Citrine", "World", 2024, 356,
-        listOf("#F97316" to "#EAB308")),
-    Track("t8", "Northern Lullaby", "Glacial Drift", "Polar EP", "Ambient", 2023, 408,
-        listOf("#3B82F6" to "#06B6D4")),
-)

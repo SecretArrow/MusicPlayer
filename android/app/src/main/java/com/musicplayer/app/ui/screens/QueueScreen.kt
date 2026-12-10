@@ -3,6 +3,7 @@ package com.musicplayer.app.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,13 +37,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.musicplayer.app.data.findTrackById
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /**
- * Queue — the current queue as a reorderable list. Each row exposes
- * move-up / move-down buttons; the current track is highlighted with the
- * theme accent (web parity: queue-panel).
+ * Queue — the current play queue as an ordered list. Rows are resolved from
+ * the real library through [PlayerViewModel.trackById]; each row exposes
+ * move-up / move-down buttons that call [PlayerViewModel.moveQueueItem]; the
+ * current track is highlighted with the theme accent. Rows missing from the
+ * library (e.g. removed after being queued) are skipped.
  */
 @Composable
 fun QueueScreen(viewModel: PlayerViewModel) {
@@ -79,13 +81,29 @@ fun QueueScreen(viewModel: PlayerViewModel) {
             }
         }
 
+        if (queue.ids.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "The queue is empty — play a track from Home or Library to fill it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            return
+        }
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(queue.ids, key = { _, id -> id }) { index, trackId ->
-                val track = findTrackById(trackId) ?: return@itemsIndexed
+                val track = viewModel.trackById(trackId) ?: return@itemsIndexed
                 val isCurrent = index == queue.currentIndex
                 QueueRow(
                     index = index,
@@ -162,7 +180,11 @@ private fun QueueRow(
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowUp,
                 contentDescription = "Move up",
-                tint = if (canMoveUp) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                tint = if (canMoveUp) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                },
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -170,7 +192,11 @@ private fun QueueRow(
             Icon(
                 imageVector = Icons.Filled.KeyboardArrowDown,
                 contentDescription = "Move down",
-                tint = if (canMoveDown) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                tint = if (canMoveDown) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                },
                 modifier = Modifier.size(20.dp),
             )
         }

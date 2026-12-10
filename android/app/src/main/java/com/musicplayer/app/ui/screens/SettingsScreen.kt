@@ -1,5 +1,9 @@
 package com.musicplayer.app.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,16 +27,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,13 +56,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.BuildConfig
 import com.musicplayer.app.data.EqPresets
-import com.musicplayer.app.data.findTrackById
 import com.musicplayer.app.ui.theme.BuiltInThemes
 import com.musicplayer.app.ui.theme.PlayerTheme
 import com.musicplayer.app.ui.theme.ThemeManager
@@ -76,17 +85,51 @@ private fun formatDb(v: Int): String = if (v > 0) "+$v" else "$v"
 
 /**
  * Settings — theme picker (10 built-in themes), equalizer with 10 vertical
- * faders + preset dropdown, playback speed, crossfade, audio quality and an
- * about section. Mirrors the web app's settings dialog + equalizer panel.
+ * faders + preset dropdown, playback speed, crossfade, audio quality, a
+ * Library section (track count, rescan, folder/file import) and an about
+ * section showing recently played tracks resolved from the library.
  */
 @Composable
-fun SettingsScreen(viewModel: PlayerViewModel) {
+fun SettingsScreen(
+    viewModel: PlayerViewModel,
+    onRequestPermission: () -> Unit = {},
+) {
+    val context = LocalContext.current
     val eq by viewModel.eq.collectAsState()
     val playbackSpeed by viewModel.playbackSpeed.collectAsState()
     val crossfade by viewModel.crossfade.collectAsState()
     val audioQuality by viewModel.audioQuality.collectAsState()
+    val library by viewModel.library.collectAsState()
     val recentPlayed by viewModel.recentPlayed.collectAsState()
+    val scanProgress by viewModel.scanProgress.collectAsState()
     val selectedTheme = ThemeManager.currentTheme
+
+    // SAF launchers — persistable grant is taken here (best effort) so the
+    // chosen tree/file stays readable after reboots.
+    val importFolderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            viewModel.importFromFolder(uri)
+        }
+    }
+    val importFilesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) viewModel.importFiles(uris)
+    }
+
+    val recentTitles = remember(recentPlayed, library) {
+        recentPlayed.take(3).mapNotNull { id ->
+            viewModel.trackById(id)?.title
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -126,6 +169,55 @@ fun SettingsScreen(viewModel: PlayerViewModel) {
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+            }
+        }
+
+        // ------------------------------------------------ Library
+        SettingsSection("Library") {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${library.size} ${if (library.size == 1) "track" else "tracks"} in your library",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = scanProgress ?: "Scanned from your device plus imported files",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary.takeIf { scanProgress != null }
+                            ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { viewModel.scanDeviceMusic() }) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Rescan device for music",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { importFolderLauncher.launch(null) }) {
+                    Icon(
+                        imageVector = Icons.Filled.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import folder")
+                }
+                TextButton(onClick = { importFilesLauncher.launch(arrayOf("audio/*")) }) {
+                    Icon(
+                        imageVector = Icons.Filled.UploadFile,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Import files")
+                }
             }
         }
 
@@ -187,7 +279,11 @@ fun SettingsScreen(viewModel: PlayerViewModel) {
                         Text(
                             text = formatDb(band),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (band != 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (band != 0) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                         )
                         Text(
                             text = EqPresets.BAND_LABELS.getOrElse(index) { "" },
@@ -241,7 +337,7 @@ fun SettingsScreen(viewModel: PlayerViewModel) {
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "Streaming bitrate used for playback",
+                        text = "Preferred bitrate for local playback",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -292,14 +388,15 @@ fun SettingsScreen(viewModel: PlayerViewModel) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "Version ${BuildConfig.VERSION_NAME} (demo build)",
+                    text = "Version ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Demo audio streams royalty-free samples from SoundHelix " +
-                        "(soundhelix.com). Cover art is generated with gradients. " +
+                    text = "Plays the audio files stored on your device. " +
+                        "The library is built by scanning local storage or importing " +
+                        "folders and files. Cover art is rendered with gradients. " +
                         "Built with Jetpack Compose and Material 3.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -307,10 +404,7 @@ fun SettingsScreen(viewModel: PlayerViewModel) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "Recently played: " +
-                        recentPlayed.take(3)
-                            .mapNotNull { findTrackById(it)?.title }
-                            .joinToString(", ")
-                            .ifEmpty { "—" },
+                        recentTitles.joinToString(", ").ifEmpty { "—" },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -364,7 +458,7 @@ private fun ToggleRow(
     }
 }
 
-/** Theme swatch card — gradient of the theme palette + accent dot (web: ThemePicker). */
+/** Theme swatch card — gradient of the theme palette + accent dot. */
 @Composable
 private fun ThemeCard(theme: PlayerTheme, selected: Boolean, onSelect: () -> Unit) {
     val borderColor =

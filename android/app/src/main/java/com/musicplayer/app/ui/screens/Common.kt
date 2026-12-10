@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.data.Track
 
-/** Formats seconds as `m:ss` (mirror of `formatTime` in the web store). */
+/** Formats seconds as `m:ss` for the progress and duration labels. */
 internal fun formatSeconds(seconds: Float): String {
     if (!seconds.isFinite() || seconds < 0f) return "0:00"
     val total = seconds.toInt()
@@ -43,7 +43,7 @@ internal fun formatSeconds(seconds: Float): String {
     return "$mins:$secs"
 }
 
-/** Gradient album/playlist cover used everywhere (web: `CoverArt`). */
+/** Gradient album/playlist cover used everywhere. */
 @Composable
 internal fun GradientCover(
     colors: List<Color>,
@@ -73,7 +73,7 @@ internal fun GradientCover(
     }
 }
 
-/** Section title with optional trailing action (web: section header + "Play all"). */
+/** Section title with an optional trailing action (e.g. "Play all"). */
 @Composable
 internal fun SectionHeader(
     title: String,
@@ -101,8 +101,9 @@ internal fun SectionHeader(
 }
 
 /**
- * One track row used across Home / Library / Queue (web: `TrackRow`):
- * 56dp gradient cover, title, artist, duration and a like button.
+ * One track row used across Home / Queue (Library has its own variant with
+ * long-press actions): 56dp gradient cover, title, artist, duration and a
+ * like button.
  */
 @Composable
 internal fun TrackRowItem(
