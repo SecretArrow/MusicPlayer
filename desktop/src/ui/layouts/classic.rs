@@ -317,8 +317,22 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
     let file_chip = Rect::new(96.0, toolbar_y - 13.0, 196.0, toolbar_y + 13.0);
     p.fill_rrect(file_chip, 13.0, p.overlay(0.07));
     p.stroke(&RoundedRect::from_rect(file_chip, 13.0), 1.0, border);
-    p.text(FontFamily::SansBold, 108.0, toolbar_y + 4.0, "⬆", 12.0, accent);
-    p.text(FontFamily::SansBold, 126.0, toolbar_y + 4.0, "FILE", 11.0, muted);
+    p.text(
+        FontFamily::SansBold,
+        108.0,
+        toolbar_y + 4.0,
+        "⬆",
+        12.0,
+        accent,
+    );
+    p.text(
+        FontFamily::SansBold,
+        126.0,
+        toolbar_y + 4.0,
+        "FILE",
+        11.0,
+        muted,
+    );
     zones.push(HitRegion::new(file_chip, UiAction::ImportFile));
 
     // ---------- main content: branch on active view ----------

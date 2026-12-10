@@ -30,13 +30,7 @@ use crate::ui::painter::Painter;
 /// on this thread and lands in the cache for the next frame) and keep the
 /// fallback this frame — never block. Callers paint their existing gradient
 /// fallback underneath either way, so artwork-free tracks look unchanged.
-pub fn draw_track_cover(
-    p: &mut Painter,
-    s: &AppState,
-    id: &str,
-    rect: Rect,
-    radius: f64,
-) -> bool {
+pub fn draw_track_cover(p: &mut Painter, s: &AppState, id: &str, rect: Rect, radius: f64) -> bool {
     // Bind the cloned entry in its own statement so the read guard is
     // released at the semicolon — calling `load_cover` (which takes the
     // write lock) inside a match on `s.covers.read().get(...)` directly

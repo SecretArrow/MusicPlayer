@@ -79,10 +79,7 @@ impl<'s, 'f> Painter<'s, 'f> {
     /// a rounded-rect clip keeps the thumbnail corners consistent with the
     /// gradient fallback elsewhere in the UI.
     pub fn draw_cover_art(&mut self, rect: Rect, radius: f64, img: &vello::peniko::Image) {
-        let (iw, ih) = (
-            img.width as f64,
-            img.height as f64,
-        );
+        let (iw, ih) = (img.width as f64, img.height as f64);
         if iw <= 0.0 || ih <= 0.0 || rect.width() <= 0.0 || rect.height() <= 0.0 {
             return;
         }
