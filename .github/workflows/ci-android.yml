@@ -1,4 +1,11 @@
-name: CI — Android native app (Kotlin + Rust + Media3 + Android Auto)
+name: CI Android native app
+
+# Nama workflow sengaja ASCII-glob-safe (tanpa em-dash, kurung, '+'): nilai
+# `on.workflow_run.workflows` di smoke-test.yml dicocokkan sebagai GLOB
+# PATTERN, bukan string literal (github/docs#12572). Nama lama
+# "CI — Android native app (Kotlin + Rust + Media3 + Android Auto)" tidak
+# pernah match dan mematikan seluruh loop smoke-test selama 24 hari.
+# Jangan kembalikan karakter glob ( ) [ ] * ? ! + , atau em-dash ke nama ini.
 
 # ──────────────────────────────────────────────────────────────────────────
 # Push-triggered auto-release loop (per user request: "hapus semua
@@ -193,19 +200,17 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Lint
-        # OPTIMIZATION: only run on PRs, tagged releases, and manual
-        # dispatches — skip on plain pushes to main. Lint is ~85s per run
-        # and rarely surfaces new issues on a clean tree; running it on
-        # the rolling edge tick wastes runner time without catching
-        # anything new. PRs and tagged releases still gate on it before
-        # anything is published.
+        # Lint gates PRs, tagged releases, and manual dispatches. The `|| true`
+        # that used to trail this step neutralized the gate entirely (the
+        # if:-condition above was meaningless while failures were swallowed);
+        # removed so lint failures actually fail the job again.
         if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         working-directory: android
-        run: ./gradlew lintDebug --continue || true
+        run: ./gradlew lintDebug --continue
 
       - name: Run unit tests
         working-directory: android
-        run: ./gradlew testDebugUnitTest --continue || true
+        run: ./gradlew testDebugUnitTest --continue
 
       - name: Assemble debug APK (universal)
         working-directory: android

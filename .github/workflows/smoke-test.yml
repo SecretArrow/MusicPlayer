@@ -21,9 +21,16 @@ name: Smoke Test — post-release validation + auto-fix trigger
 
 on:
   workflow_run:
+    # `workflows:` values are matched as GLOB PATTERNS, not literal strings
+    # (github/docs#12572). The previous names "CI — Desktop native app
+    # (Windows + Linux + macOS)" / "CI — Android native app (Kotlin + Rust +
+    # Media3 + Android Auto)" contain glob-significant characters (em-dash,
+    # parens, '+') and NEVER matched, leaving this loop dormant from
+    # 2026-11-16 to 2026-12-10 (0 triggers across 63 completed CI runs).
+    # Keep the referenced names pure ASCII without glob metacharacters.
     workflows:
-      - "CI — Desktop native app (Windows + Linux + macOS)"
-      - "CI — Android native app (Kotlin + Rust + Media3 + Android Auto)"
+      - "CI Desktop native app"
+      - "CI Android native app"
     types:
       - completed
     branches:
@@ -96,8 +103,9 @@ jobs:
               both)          run_desktop=true; run_android=true ;;
             esac
           else
-            # workflow_run: match the upstream workflow name.
-            case "$WF_NAME" in
+          # workflow_run: match the upstream workflow name. The names are
+          # ASCII-glob-safe now, so plain case patterns are enough.
+          case "$WF_NAME" in
               *Desktop*)   run_desktop=true ;;
               *Android*)   run_android=true ;;
             esac

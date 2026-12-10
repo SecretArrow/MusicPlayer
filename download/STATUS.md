@@ -20,7 +20,8 @@
 6. ca35adc — chore: ignore __pycache__ — CI hijau, rilis ter-update ke ca35adc5.
 7. ce6441c — docs: STATUS.md final — CI hijau penuh, rilis edge ter-update.
 8. 5da719a — CI android + desktop (3 OS) hijau penuh TANPA rerun, kedua rilis ter-update ke 5da719ac @ 11:19-11:26Z.
-9. 2e582df (HEAD final) — docs: verifikasi 5da719a — CI android + desktop 3 OS hijau TANPA rerun, kedua rilis ter-update ke 2e582df @ 11:37-11:48Z; asset terverifikasi downloadable (HTTP 200, content-length cocok).
+9. 2e582df — docs: verifikasi 5da719a — CI android + desktop 3 OS hijau TANPA rerun, kedua rilis ter-update ke 2e582df @ 11:37-11:48Z; asset terverifikasi downloadable (HTTP 200, content-length cocok).
+10. (audit 12-10) fix(ci): rename workflow ke nama glob-safe — ROOT CAUSE loop smoke-test dormant 24 hari: nilai `on.workflow_run.workflows` dicocokkan sebagai GLOB PATTERN (github/docs#12572), nama lama ber-em-dash/kurung/'+' TIDAK PERNAH match → 0 trigger dari 63 CI run completed. Rename "CI Desktop native app" / "CI Android native app" + hapus `|| true` di gate lint/test android.
 
 ## Perjalanan CI (untuk transparansi)
 - c22be4a: 3 workflow merah (cargo fmt gate) → fixed.

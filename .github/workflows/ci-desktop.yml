@@ -1,4 +1,11 @@
-name: CI — Desktop native app (Windows + Linux + macOS)
+name: CI Desktop native app
+
+# Nama workflow sengaja ASCII-glob-safe (tanpa em-dash, kurung, '+'): nilai
+# `on.workflow_run.workflows` di smoke-test.yml dicocokkan sebagai GLOB
+# PATTERN, bukan string literal (github/docs#12572). Nama lama
+# "CI — Desktop native app (Windows + Linux + macOS)" tidak pernah match
+# dan mematikan seluruh loop smoke-test selama 24 hari. Jangan kembalikan
+# karakter glob ( ) [ ] * ? ! + , atau em-dash ke nama ini.
 
 # ──────────────────────────────────────────────────────────────────────────
 # Push-triggered auto-release loop (per user request: "hapus semua
