@@ -17,7 +17,7 @@
 3. 0b6f96b — cargo fmt semua workspace (fix CI gate fmt)
 4. ae7117d — fix Kotlin "Unclosed comment": KDoc berisi literal `audio/*` membuka komentar bersarang
 5. 22137f5 — fix EqSettings? null-safety di MusicPlayerMediaService (EqBus)
-6. ca35adc — chore: ignore __pycache__ (CI sedang berjalan ulang untuk ini; hasil rilis 22137f5 sudah terverifikasi)
+6. ca35adc — chore: ignore __pycache__ — CI HIJAU penuh (android + desktop 3 OS + publish), kedua rilis ter-update ke ca35adc5 @ 10:40-10:45Z
 
 ## Perjalanan CI (untuk transparansi)
 - c22be4a: 3 workflow merah (cargo fmt gate) → fixed.
