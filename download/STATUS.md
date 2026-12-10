@@ -18,7 +18,8 @@
 4. ae7117d — fix Kotlin "Unclosed comment": KDoc berisi literal `audio/*` membuka komentar bersarang
 5. 22137f5 — fix EqSettings? null-safety di MusicPlayerMediaService (EqBus)
 6. ca35adc — chore: ignore __pycache__ — CI hijau, rilis ter-update ke ca35adc5.
-7. ce6441c — docs: STATUS.md final (commit ini) — CI android + desktop hijau penuh (macOS rerun 1x karena kapasitas runner), rilis edge ter-update ke ce6441c1 @ 11:11Z.
+7. ce6441c — docs: STATUS.md final — CI hijau penuh, rilis edge ter-update.
+8. 5da719a — catatan verifikasi final STATUS.md — CI android + desktop (3 OS) hijau penuh TANPA rerun, kedua rilis ter-update ke 5da719ac @ 11:19-11:26Z.
 
 ## Perjalanan CI (untuk transparansi)
 - c22be4a: 3 workflow merah (cargo fmt gate) → fixed.
