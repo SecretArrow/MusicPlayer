@@ -39,3 +39,4 @@ skills/
 upload/
 scripts/kotlinc-check/
 download/*.md
+__pycache__/
