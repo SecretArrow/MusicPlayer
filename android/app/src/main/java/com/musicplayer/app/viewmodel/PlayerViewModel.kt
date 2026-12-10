@@ -131,7 +131,7 @@ private object PlaybackPrefsStore {
 /** Default gradient pair for tracks imported through SAF (no known artwork). */
 private val DEFAULT_TRACK_COVER = listOf("#7C3AED" to "#DB2777")
 
-/** File extensions treated as audio when the provider gives no audio/* mime type. */
+/** File extensions treated as audio when the provider gives no "audio/something" mime type. */
 private val AUDIO_EXTENSIONS = setOf(
     "mp3", "m4a", "flac", "ogg", "oga", "wav", "aac", "opus", "wma", "aiff", "mid", "midi",
 )
@@ -798,7 +798,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         return found
     }
 
-    /** Audio if the provider says audio/* or the extension is a known audio type. */
+    /** Audio if the provider's mime type starts with "audio/" or the extension is a known audio type. */
     private fun isAudioDocument(displayName: String?, mimeType: String?): Boolean {
         if (mimeType != null && mimeType.startsWith("audio/")) return true
         if (displayName == null) return false
