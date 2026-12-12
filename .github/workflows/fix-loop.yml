@@ -9,7 +9,7 @@ name: Fix Loop — auto-patch failing CI, push, re-release
 #   2. Run scripts/auto_fix.py --log-file <captured> --commit.
 #      - If a known mechanical pattern is detected → patch source → git
 #        add -u → commit → push. Push re-triggers ci-desktop + ci-android,
-#        which publish fresh edge releases, which trigger smoke-test → loop.
+#        which publish fresh versioned releases, which trigger smoke-test → loop.
 #      - If no known pattern is recognized → open an issue with the log
 #        excerpt so a human can pick it up.
 #

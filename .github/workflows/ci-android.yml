@@ -14,7 +14,7 @@ name: CI Android native app
 #   push to main
 #       │
 #       ▼
-#   ci-android.yml ── build + sign split-per-ABI APK + AAB ── publish `edge-android`
+#   ci-android.yml ── build + sign split-per-ABI APK + AAB ── publish new VERSIONED release (vX.Y.Z-android)
 #                                       │
 #                                       ▼
 #                              smoke-test.yml  (workflow_run trigger)
@@ -33,9 +33,10 @@ name: CI Android native app
 #                                       │
 #                                  ─── loop on demand ───
 #
-# This file owns: push trigger + build + sign + edge-android release.
-# There is no schedule (cron) trigger — every release is driven by a
-# real push. Companion files: smoke-test.yml, fix-loop.yml,
+# This file owns: push trigger + build + sign + versioned release. There is
+# no schedule (cron) trigger — every release is driven by a real push, and
+# each push to main gets a FRESH versioned tag (never an overwritten
+# rolling tag). Companion files: smoke-test.yml, fix-loop.yml,
 # scripts/smoke_test.py, scripts/auto_fix.py.
 # ──────────────────────────────────────────────────────────────────────────
 
@@ -359,15 +360,12 @@ jobs:
     # ALWAYS publish a release (per user request: "selalu publish release
     # aja"). The only run type we skip is pull_request (publishing a release
     # for an unmerged PR makes no sense and PRs from forks have no access to
-    # the release token). Every push to main publishes the rolling
-    # `edge-android` release; every tag push publishes a versioned release
-    # under the tag name; manual dispatches publish `edge-android`. The
-    # build job now always uploads per-ABI APKs (signed when the keystore
-    # is configured, unsigned otherwise) so the release always has APKs +
-    # AAB regardless of whether signing secrets are present.
-    # `softprops/action-gh-release` updates an existing release with the
-    # same tag in place, so `edge-android` is overwritten on every push
-    # to main with fresh APKs + AAB.
+    # the release token). Every push to main publishes a NEW VERSIONED
+    # release (vX.Y.Z-android, bumped from the latest existing tag); every
+    # tag push publishes a versioned release under the tag name. The build
+    # job always uploads per-ABI APKs (signed when the keystore is
+    # configured, unsigned otherwise) so the release always has APKs + AAB
+    # regardless of whether signing secrets are present.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -383,28 +381,48 @@ jobs:
       - name: List artifacts
         run: find artifacts -type f
 
-      # Resolve release target: a tag push publishes under its own name
-      # (e.g. v0.1.0); a push-to-main / manual run publishes the rolling
-      # `edge-android` release. `softprops/action-gh-release` updates an
-      # existing release with the same tag in place, so `edge-android` is
-      # overwritten on every push to main with fresh signed APKs + AAB.
+      # Resolve release target: a tag push publishes under its own name (e.g.
+      # v0.1.0-android); a push-to-main / manual run publishes a NEW VERSIONED
+      # release (per user request: "selalu publish rilis signed apk split per
+      # abi ke main bukan edge-edge"): the next patch version is computed from
+      # the highest existing `v*`-android tag via the GitHub API, so every
+      # push to main creates a fresh, permanent versioned release — never a
+      # rolling/overwritten "edge" release.
       - name: Resolve release tag
         id: rel
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "kind=versioned" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=edge-android" >> "$GITHUB_OUTPUT"
-            echo "kind=edge" >> "$GITHUB_OUTPUT"
+            # Find the highest existing vX.Y.Z-android tag and bump patch.
+            # (android releases carry the -android suffix so desktop and
+            # android version numbers advance independently; both come from
+            # the same push to main.)
+            latest=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" \
+              --jq '[.[].name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+-android$"))]
+                    | sort_by(ltrimstr("v") | split("-")[0] | split(".") | map(tonumber))
+                    | last // empty')
+            if [ -n "$latest" ]; then
+              base="${latest#v}"; base="${base%-android}"
+              IFS='.' read -r major minor patch <<< "$base"
+              next="v${major}.${minor}.$((patch + 1))-android"
+            else
+              next="v0.3.0-android"
+            fi
+            echo "tag=${next}" >> "$GITHUB_OUTPUT"
+            echo "kind=versioned" >> "$GITHUB_OUTPUT"
+            echo "::notice::Publishing new versioned release ${next} from ${GITHUB_SHA}"
           fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
-          name: ${{ steps.rel.outputs.kind == 'edge' && format('MusicPlayer Android — edge ({0})', github.sha) || format('MusicPlayer Android {0}', steps.rel.outputs.tag) }}
+          name: MusicPlayer Android ${{ steps.rel.outputs.tag }}
           files: |
             artifacts/musicplayer-android-signed-apks/*.apk
             artifacts/musicplayer-android-aab/*.aab
@@ -419,7 +437,8 @@ jobs:
             Media3 + Android Auto integration, and signed split-per-ABI APKs.
             Built from commit ${{ github.sha }}.
 
-            ${{ steps.rel.outputs.kind == 'edge' && format('This is a **rolling edge** build, refreshed on every push to main by the `push` trigger in `ci-android.yml`. The latest signed APKs and AAB always live here. Source: [`{0}`](https://github.com/SecretArrow/MusicPlayer/commit/{0})', github.sha) || 'Tagged release.' }}
+            Every push to `main` publishes a new versioned release like this
+            one (no rolling/overwritten "edge" tag). Source: [`${{ github.sha }}`](https://github.com/SecretArrow/MusicPlayer/commit/${{ github.sha }})
 
             ## Downloads
             - **arm64-v8a**: `musicplayer-arm64-v8a-signed.apk` — most modern phones

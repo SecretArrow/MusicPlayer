@@ -14,7 +14,7 @@ name: CI Desktop native app
 #   push to main
 #       │
 #       ▼
-#   ci-desktop.yml ── build + test ── publish rolling `edge` release
+#   ci-desktop.yml ── build + test ── publish new VERSIONED release (vX.Y.Z)
 #                                       │
 #                                       ▼
 #                              smoke-test.yml  (workflow_run trigger)
@@ -33,10 +33,11 @@ name: CI Desktop native app
 #                                       │
 #                                  ─── loop on demand ───
 #
-# This file owns: push trigger + build + edge release. There is no
-# schedule (cron) trigger — every release is driven by a real push.
-# Companion files: smoke-test.yml, fix-loop.yml, scripts/smoke_test.py,
-#                  scripts/auto_fix.py.
+# This file owns: push trigger + build + versioned release. There is no
+# schedule (cron) trigger — every release is driven by a real push, and
+# each push to main gets a FRESH versioned tag (never an overwritten
+# rolling tag). Companion files: smoke-test.yml, fix-loop.yml,
+# scripts/smoke_test.py, scripts/auto_fix.py.
 # ──────────────────────────────────────────────────────────────────────────
 
 on:
@@ -193,11 +194,9 @@ jobs:
     # ALWAYS publish a release (per user request: "selalu publish release
     # aja"). The only run type we skip is pull_request (publishing a release
     # for an unmerged PR makes no sense and PRs from forks have no access to
-    # the release token). Every push to main publishes the rolling `edge`
-    # release; every tag push publishes a versioned release under the tag
-    # name; manual dispatches publish `edge`. `softprops/action-gh-release`
-    # updates an existing release with the same tag in place, so the `edge`
-    # release is overwritten on every push to main.
+    # the release token). Every push to main publishes a NEW VERSIONED
+    # release (vX.Y.Z, bumped from the latest existing desktop tag); every
+    # tag push publishes a versioned release under the tag name.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -232,27 +231,46 @@ jobs:
           exit $status
 
       # Resolve release target: a tag push publishes under its own name (e.g.
-      # v0.1.0); a push-to-main / manual run publishes the rolling `edge`
-      # release. `softprops/action-gh-release` updates an existing release
-      # with the same tag in place, so the `edge` release is overwritten on
-      # every push to main.
+      # v0.2.0); a push-to-main / manual run publishes a NEW VERSIONED release
+      # (per user request: "selalu publish rilis ... ke main bukan edge-edge"):
+      # the next patch version is computed from the highest existing pure
+      # `vX.Y.Z` tag via the GitHub API, so every push to main creates a
+      # fresh, permanent versioned release — never a rolling/overwritten
+      # "edge" tag. Android releases of the same push carry an `-android`
+      # suffix, so this pattern intentionally excludes those tags.
       - name: Resolve release tag
         id: rel
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "kind=versioned" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=edge" >> "$GITHUB_OUTPUT"
-            echo "kind=edge" >> "$GITHUB_OUTPUT"
+            # Find the highest existing pure vX.Y.Z tag (no suffix) and
+            # bump the patch component.
+            latest=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" \
+              --jq '[.[].name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+                    | sort_by(ltrimstr("v") | split("-")[0] | split(".") | map(tonumber))
+                    | last // empty')
+            if [ -n "$latest" ]; then
+              base="${latest#v}"
+              IFS='.' read -r major minor patch <<< "$base"
+              next="v${major}.${minor}.$((patch + 1))"
+            else
+              next="v0.3.0"
+            fi
+            echo "tag=${next}" >> "$GITHUB_OUTPUT"
+            echo "kind=versioned" >> "$GITHUB_OUTPUT"
+            echo "::notice::Publishing new versioned release ${next} from ${GITHUB_SHA}"
           fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.rel.outputs.tag }}
-          name: ${{ steps.rel.outputs.kind == 'edge' && format('MusicPlayer Desktop — edge ({0})', github.sha) || format('MusicPlayer Desktop {0}', steps.rel.outputs.tag) }}
+          name: MusicPlayer Desktop ${{ steps.rel.outputs.tag }}
           files: |
             artifacts/musicplayer-desktop-x86_64-windows/*.zip
             artifacts/musicplayer-desktop-x86_64-linux/*.tar.gz
@@ -267,7 +285,8 @@ jobs:
             Native desktop music player for Windows, Linux, and macOS.
             Built from commit ${{ github.sha }}.
 
-            ${{ steps.rel.outputs.kind == 'edge' && format('This is a **rolling edge** build, refreshed on every push to main by the `push` trigger in `ci-desktop.yml`. The latest binaries always live here. Source: [`{0}`](https://github.com/SecretArrow/MusicPlayer/commit/{0})', github.sha) || 'Tagged release. See `docs/ARCHITECTURE.md` for technical details.' }}
+            Every push to `main` publishes a new versioned release like this
+            one (no rolling/overwritten "edge" tag). Source: [`${{ github.sha }}`](https://github.com/SecretArrow/MusicPlayer/commit/${{ github.sha }})
 
             ## Downloads
             - **Windows x64**: `musicplayer-desktop-x86_64-windows.zip` — extract and run `musicplayer-desktop.exe`

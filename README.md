@@ -66,10 +66,10 @@ MusicPlayer/
 All release builds happen in GitHub Actions:
 
 - `ci-linux.yml` — Lint, clippy, format, test, doc for `audio-core`.
-- `ci-desktop.yml` — Cross-platform build matrix (Windows / Linux / macOS), packaging (ZIP / tar.gz), Wine smoke-test, GitHub Release on **every push to main** (rolling `edge` tag) and on tags.
-- `ci-android.yml` — Gradle build with NDK + Rust Android targets, signed split-per-ABI APKs, AAB, GitHub Release on **every push to main** (rolling `edge-android` tag) and on tags.
+- `ci-desktop.yml` — Cross-platform build matrix (Windows / Linux / macOS), packaging (ZIP / tar.gz), Wine smoke-test, GitHub Release on **every push to main** (a new versioned `vX.Y.Z` tag) and on tags.
+- `ci-android.yml` — Gradle build with NDK + Rust Android targets, signed split-per-ABI APKs, AAB, GitHub Release on **every push to main** (a new versioned `vX.Y.Z-android` tag) and on tags.
 
-**Standing rule: every push to `main` publishes a fresh release** — desktop binaries for Windows/Linux/macOS plus signed split-per-ABI APKs (arm64-v8a, armeabi-v7a, x86_64, x86) and AAB for Android. No prerelease, no draft, no paths filter, no schedule: the latest binaries always live at the `edge` / `edge-android` releases, which are marked as the repo's Latest release. See `AGENTS.md` for the full invariant.
+**Standing rule: every push to `main` publishes a fresh versioned release** — desktop binaries for Windows/Linux/macOS plus signed split-per-ABI APKs (arm64-v8a, armeabi-v7a, x86_64, x86) and AAB for Android. No prerelease, no draft, no paths filter, no schedule, no rolling `edge` tags: each push bumps and publishes a new permanent versioned tag (`vX.Y.Z` for desktop, `vX.Y.Z-android` for android, both from the same push), and the newest one is marked as the repo's Latest release. See `AGENTS.md` for the full invariant.
 
 Signing secrets are read from GitHub Secrets only — never committed to the repo. See `docs/SECURITY.md`.
 

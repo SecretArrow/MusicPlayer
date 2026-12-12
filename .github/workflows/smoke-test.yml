@@ -46,7 +46,7 @@ on:
           - both
         default: both
       release_tag:
-        description: "Release tag to validate (default: edge / edge-android)"
+        description: "Release tag to validate (default: latest versioned vX.Y.Z / vX.Y.Z-android)"
         type: string
         required: false
 
@@ -140,7 +140,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          SMOKE_RELEASE_TAG: ${{ github.event.inputs.release_tag || 'edge' }}
+          # Empty/unset → smoke_test.py resolves the latest versioned vX.Y.Z
+          # release that actually carries the desktop Linux asset.
+          SMOKE_RELEASE_TAG: ${{ github.event.inputs.release_tag || '' }}
         run: |
           python3 scripts/smoke_test.py --target desktop-linux
 
@@ -167,7 +169,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          SMOKE_RELEASE_TAG: ${{ github.event.inputs.release_tag || 'edge-android' }}
+          # Empty/unset → smoke_test.py resolves the latest versioned
+          # vX.Y.Z-android release that actually carries the signed APKs.
+          SMOKE_RELEASE_TAG: ${{ github.event.inputs.release_tag || '' }}
         run: |
           python3 scripts/smoke_test.py --target android-apk
 
