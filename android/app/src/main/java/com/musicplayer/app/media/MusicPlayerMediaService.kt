@@ -108,7 +108,7 @@ class MusicPlayerMediaService : MediaLibraryService() {
         // Real crossfade engine: owns a second ExoPlayer and swaps it into the
         // session when a track nears its end (only when the user preference
         // is on). On swap the session + EQ re-bind to the new player.
-        val engine = CrossfadeEngine(this) { newPlayer ->
+        crossfade = CrossfadeEngine(this) { newPlayer ->
             // Re-bind the session to the swapped player. The old session is
             // released first — Media3 supports re-setting the player via a
             // new builder only after the old session is gone.
@@ -125,10 +125,12 @@ class MusicPlayerMediaService : MediaLibraryService() {
             } else {
                 Log.w(TAG, "Platform equalizer unavailable after crossfade swap")
             }
-            engine.bind(newPlayer)
+            // Re-bind the engine's main-player pointer (the field is set by
+            // now; referencing a local `engine` val here would be an
+            // unresolved reference during construction).
+            crossfade?.bind(newPlayer)
         }
-        engine.bind(player!!)
-        crossfade = engine
+        crossfade?.bind(player!!)
 
         session = buildSession(player!!)
     }

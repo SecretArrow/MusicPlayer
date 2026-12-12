@@ -118,7 +118,7 @@ class CrossfadeEngine(
         val steps = (FADE_MS / TICK_MS).toInt()
         try {
             var i = 0
-            while (isActive && i < steps) {
+            while (i < steps) {
                 // If the user disabled crossfade mid-fade, finish the swap
                 // quickly instead of abandoning it (audio must not stall).
                 val fast = !CrossfadeBus.enabled.value

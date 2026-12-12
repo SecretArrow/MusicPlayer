@@ -106,6 +106,34 @@ pub fn open_bytes(bytes: Arc<Vec<u8>>) -> Result<Box<dyn Decoder>, DecoderError>
     }
 }
 
+/// Map a Symphonia codec type to its usual container family — a stable,
+/// MSRV-safe (1.74) way to report the format short name ("mp3", "ogg",
+/// "flac", ...) since Symphonia exposes no container-name API.
+#[cfg(feature = "decoder")]
+pub(crate) fn container_name(codec: &symphonia::core::codecs::CodecType) -> &'static str {
+    use symphonia::core::codecs::*;
+    match codec {
+        CODEC_TYPE_MP3 => "mp3",
+        CODEC_TYPE_MP2 => "mp2",
+        CODEC_TYPE_AAC => "aac",
+        CODEC_TYPE_VORBIS => "ogg",
+        CODEC_TYPE_OPUS => "ogg",
+        CODEC_TYPE_FLAC => "flac",
+        CODEC_TYPE_ALAC => "alac",
+        CODEC_TYPE_MONKEYS_AUDIO => "ape",
+        CODEC_TYPE_WAVPACK => "wv",
+        CODEC_TYPE_MUSEPACK => "mpc",
+        CODEC_TYPE_SPEEX => "ogg",
+        CODEC_TYPE_WMA => "wma",
+        // Every PCM/ALAW/MULAW variant rides in a RIFF/WAVE container: PCM
+        // codec types are prefixed with the character code "pcm.", and
+        // ALAW/MULAW with "pcm.alaw"/"pcm.mulaw" — match by prefix via
+        // Display instead of listing each per-width variant constant.
+        c if c.to_string().starts_with("pcm") => "wav",
+        _ => "unknown",
+    }
+}
+
 #[cfg(feature = "decoder")]
 pub mod symphonia_decoder {
     //! Symphonia-backed decoder implementation.
@@ -198,21 +226,15 @@ pub mod symphonia_decoder {
                 .make(codec_params, &DecoderOptions::default())
                 .map_err(|e| DecoderError::UnsupportedCodec(e.to_string()))?;
 
-            let mut format = probed.format;
-            // Container/format short name. `ProbedMetadata` doesn't carry the
-            // container name, but `FormatReader` impls (MpaReader, OgaReader,
-            // FlacReader, ...) are named after it — `std::any::type_name`
-            // yields e.g. "symphonia_format_isomp4::reader::Isomp4Reader",
-            // from which we take the last path segment and strip the
-            // "Reader" suffix. The old code used `.and(None)` — a bug that
-            // always produced None and hardcoded "unknown".
-            let type_name = std::any::type_name_of_val(&*format);
-            let format_name = type_name
-                .rsplit("::")
-                .next()
-                .unwrap_or(type_name)
-                .trim_end_matches("Reader")
-                .to_lowercase();
+            let format = probed.format;
+            // Container/format short name. Symphonia exposes no direct
+            // "container name" API and `std::any::type_name_of_val` needs a
+            // newer MSRV than this crate (1.74), so derive the name from the
+            // codec + probe hint the same way the old code intended: map the
+            // concrete codec to its usual container family. The previous code
+            // used `.and(None)` — a bug that always produced None and
+            // hardcoded "unknown" for every file.
+            let format_name = crate::decoder::container_name(&codec_params.codec);
 
             let codec_name = codec_params.codec.to_string();
             let duration_secs = codec_params
