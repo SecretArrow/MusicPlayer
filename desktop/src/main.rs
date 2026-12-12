@@ -126,9 +126,9 @@ fn main() {
                 // usable stdout handle). Write defensively: ignore write
                 // errors and let the exit code carry the result.
                 use std::io::Write;
-                let _ = write!(
+                let _ = writeln!(
                     std::io::stdout(),
-                    "musicplayer-desktop {}\n",
+                    "musicplayer-desktop {}",
                     env!("CARGO_PKG_VERSION")
                 );
                 let _ = std::io::stdout().flush();
