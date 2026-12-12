@@ -112,7 +112,7 @@ pub fn open_bytes(bytes: Arc<Vec<u8>>) -> Result<Box<dyn Decoder>, DecoderError>
 #[cfg(feature = "decoder")]
 pub(crate) fn container_name(codec: &symphonia::core::codecs::CodecType) -> &'static str {
     use symphonia::core::codecs::*;
-    match codec {
+    match *codec {
         CODEC_TYPE_MP3 => "mp3",
         CODEC_TYPE_MP2 => "mp2",
         CODEC_TYPE_AAC => "aac",
@@ -252,7 +252,7 @@ pub mod symphonia_decoder {
                 decoder,
                 track_id: track.id,
                 probe: ProbeResult {
-                    format: format_name,
+                    format: format_name.to_string(),
                     codec: codec_name,
                     duration_secs,
                     sample_rate,
