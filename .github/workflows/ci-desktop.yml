@@ -124,6 +124,12 @@ jobs:
       # "Initialising in parallel using 10 threads" console + black window
       # report). --version and --smoke-test are headless (no window, no
       # audio device needed), so they run anywhere — including here.
+      #
+      # NOTE: the release exe is windows_subsystem=windows (no console).
+      # Capturing its stdout through PowerShell's console pipe fails with
+      # "The pipe is being closed (os error 232)" — the GUI subsystem
+      # detaches stdout. Redirect each run's output to a file instead and
+      # read it back; the exit code still crosses the process boundary.
       - name: Launch smoke test (Windows)
         if: matrix.os == 'windows-latest'
         shell: pwsh
@@ -131,13 +137,19 @@ jobs:
           $exe = "target/x86_64-pc-windows-msvc/release/musicplayer-desktop.exe"
           if (-not (Test-Path $exe)) { Write-Error "exe missing: $exe"; exit 1 }
           # 1. --version exits 0 and prints the package version.
-          $v = & $exe --version
-          if ($LASTEXITCODE -ne 0) { Write-Error "--version exited $LASTEXITCODE"; exit 1 }
+          & $exe --version *> version.txt
+          $vcode = $LASTEXITCODE
+          $v = (Get-Content version.txt -Raw).Trim()
+          if ($vcode -ne 0) { Write-Error "--version exited $vcode"; exit 1 }
           Write-Host "--version: $v"
           if ($v -notmatch 'musicplayer-desktop') { Write-Error "--version output wrong: $v"; exit 1 }
           # 2. --smoke-test initializes every subsystem headlessly and exits 0.
-          & $exe --smoke-test
-          if ($LASTEXITCODE -ne 0) { Write-Error "--smoke-test exited $LASTEXITCODE"; exit 1 }
+          & $exe --smoke-test *> smoke.txt
+          $scode = $LASTEXITCODE
+          $s = (Get-Content smoke.txt -Raw).Trim()
+          Write-Host $s
+          if ($scode -ne 0) { Write-Error "--smoke-test exited $scode"; exit 1 }
+          if ($s -notmatch 'PASSED') { Write-Error "--smoke-test output missing PASSED marker: $s"; exit 1 }
           Write-Host "launch smoke test PASSED"
 
       - name: Package portable (Windows)
