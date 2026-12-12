@@ -13,7 +13,6 @@
 // the console window when launched from Explorer, but stdout stays attached
 // when stdout is already redirected (CI pipes).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 mod app;
