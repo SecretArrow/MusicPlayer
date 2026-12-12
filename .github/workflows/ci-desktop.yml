@@ -125,31 +125,31 @@ jobs:
       # report). --version and --smoke-test are headless (no window, no
       # audio device needed), so they run anywhere — including here.
       #
-      # NOTE: the release exe is windows_subsystem=windows (no console).
-      # Capturing its stdout through PowerShell's console pipe fails with
-      # "The pipe is being closed (os error 232)" — the GUI subsystem
-      # detaches stdout. Redirect each run's output to a file instead and
-      # read it back; the exit code still crosses the process boundary.
+      # NOTE: the release exe is windows_subsystem=windows (no console):
+      # its stdout is detached, and PowerShell console pipes close with
+      # "The pipe is being closed (os error 232)" / empty capture files.
+      # So verification relies on EXIT CODES + the smoke-marker file the
+      # binary writes next to itself (MP_SMOKE_MARKER), never on stdout.
       - name: Launch smoke test (Windows)
         if: matrix.os == 'windows-latest'
         shell: pwsh
         run: |
           $exe = "target/x86_64-pc-windows-msvc/release/musicplayer-desktop.exe"
           if (-not (Test-Path $exe)) { Write-Error "exe missing: $exe"; exit 1 }
-          # 1. --version exits 0 and prints the package version.
-          & $exe --version *> version.txt
-          $vcode = $LASTEXITCODE
-          $v = (Get-Content version.txt -Raw).Trim()
-          if ($vcode -ne 0) { Write-Error "--version exited $vcode"; exit 1 }
-          Write-Host "--version: $v"
-          if ($v -notmatch 'musicplayer-desktop') { Write-Error "--version output wrong: $v"; exit 1 }
-          # 2. --smoke-test initializes every subsystem headlessly and exits 0.
-          & $exe --smoke-test *> smoke.txt
-          $scode = $LASTEXITCODE
-          $s = (Get-Content smoke.txt -Raw).Trim()
-          Write-Host $s
-          if ($scode -ne 0) { Write-Error "--smoke-test exited $scode"; exit 1 }
-          if ($s -notmatch 'PASSED') { Write-Error "--smoke-test output missing PASSED marker: $s"; exit 1 }
+          $marker = "target/x86_64-pc-windows-msvc/release/smoke-marker.txt"
+          # 1. --version exits 0 (stdout is not attached for GUI-subsystem
+          #    exes; the exit code is the contract).
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { Write-Error "--version exited $LASTEXITCODE"; exit 1 }
+          Write-Host "--version exit code 0 OK"
+          # 2. --smoke-test initializes every subsystem headlessly, exits 0,
+          #    and writes the PASSED marker file next to the binary.
+          & $exe --smoke-test
+          if ($LASTEXITCODE -ne 0) { Write-Error "--smoke-test exited $LASTEXITCODE"; exit 1 }
+          if (-not (Test-Path $marker)) { Write-Error "smoke marker file missing: $marker"; exit 1 }
+          $content = (Get-Content $marker -Raw)
+          Write-Host "smoke marker: $content"
+          if ($content -notmatch 'PASSED') { Write-Error "smoke marker missing PASSED: $content"; exit 1 }
           Write-Host "launch smoke test PASSED"
 
       - name: Package portable (Windows)

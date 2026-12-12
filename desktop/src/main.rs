@@ -55,6 +55,21 @@ enum SmokeAction {
 fn run_smoke_test() -> i32 {
     use std::io::Write;
     let mut out = std::io::stdout();
+
+    // Also append the pass/fail markers to a file next to the binary (or
+    // TEMP) so a GUI-subsystem Windows exe — whose console stdout pipe may
+    // be closed by the parent shell — can still be verified by CI: the
+    // runner checks exit code + this file for the PASSED marker.
+    let marker_path = std::env::var("MP_SMOKE_MARKER").unwrap_or_else(|_| {
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .map(|d| d.join("smoke-marker.txt"))
+            .unwrap_or_else(|| std::path::PathBuf::from("smoke-marker.txt"))
+            .to_string_lossy()
+            .into_owned()
+    });
+    let _ = std::fs::write(&marker_path, "smoke-test starting\n");
     let _ = writeln!(out, "musicplayer-desktop smoke-test starting");
 
     // Subsystem 1: shared audio-core queue + playback controller.
@@ -88,6 +103,7 @@ fn run_smoke_test() -> i32 {
     }
 
     let _ = writeln!(out, "musicplayer-desktop smoke-test PASSED");
+    let _ = std::fs::write(&marker_path, "musicplayer-desktop smoke-test PASSED\n");
     0
 }
 
