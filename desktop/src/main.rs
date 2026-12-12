@@ -120,7 +120,18 @@ fn main() {
     if let Some(action) = parse_cli_flags() {
         let code = match action {
             SmokeAction::Version => {
-                println!("musicplayer-desktop {}", env!("CARGO_PKG_VERSION"));
+                // println! PANICS when stdout writes fail — which happens
+                // for windows_subsystem=windows exes whose console pipe
+                // closes mid-write (pwsh spawned the process without a
+                // usable stdout handle). Write defensively: ignore write
+                // errors and let the exit code carry the result.
+                use std::io::Write;
+                let _ = write!(
+                    std::io::stdout(),
+                    "musicplayer-desktop {}\n",
+                    env!("CARGO_PKG_VERSION")
+                );
+                let _ = std::io::stdout().flush();
                 0
             }
             SmokeAction::SmokeTest => run_smoke_test(),
