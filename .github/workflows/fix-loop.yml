@@ -46,7 +46,7 @@ concurrency:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
   issues: write
 
 env:
@@ -197,7 +197,23 @@ jobs:
       - name: Notify on successful patch
         if: steps.changed.outputs.changed == 'true'
         run: |
-          echo "::notice::auto-fix applied a patch and pushed. The new commit will trigger ci-desktop + ci-android → smoke-test → loop."
+          echo "::notice::auto-fix applied a patch and pushed."
+
+      # GitHub suppresses the `push` event for commits made with
+      # GITHUB_TOKEN (anti-recursion), so the bot's fix commit does NOT
+      # re-trigger ci-desktop / ci-android by itself — the loop silently
+      # stalled here before (fix landed, but no build/release followed).
+      # Explicitly dispatch both CI workflows on the branch the bot pushed
+      # (usually main) so the patched commit still gets built + released.
+      - name: Dispatch CI on the fixed commit
+        if: steps.changed.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH=$(git rev-parse --abbrev-ref HEAD)
+          echo "::notice::Dispatching ci-desktop.yml + ci-android.yml on ${BRANCH} for $(git rev-parse HEAD)"
+          gh workflow run ci-desktop.yml --ref "$BRANCH"
+          gh workflow run ci-android.yml --ref "$BRANCH"
 
       - name: Summary
         if: always()
@@ -210,7 +226,7 @@ jobs:
             echo "- Auto-fix patched + pushed: **${{ steps.changed.outputs.changed }}**"
             echo ""
             if [ "${{ steps.changed.outputs.changed }}" = "true" ]; then
-              echo "✅ Loop continues: ci-desktop + ci-android will re-run, re-release, and re-trigger smoke-test."
+              echo "✅ Loop continues: ci-desktop + ci-android explicitly dispatched (GITHUB_TOKEN pushes do not emit push events), they will build, release, and re-trigger smoke-test."
             else
               echo "⚠️ Loop halted: an issue has been opened for manual review."
             fi
