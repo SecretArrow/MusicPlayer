@@ -126,10 +126,11 @@ jobs:
       # audio device needed), so they run anywhere — including here.
       #
       # NOTE: the release exe is windows_subsystem=windows (no console):
-      # its stdout is detached, and PowerShell console pipes close with
-      # "The pipe is being closed (os error 232)" / empty capture files.
-      # So verification relies on EXIT CODES + the smoke-marker file the
-      # binary writes next to itself (MP_SMOKE_MARKER), never on stdout.
+      # pwsh does NOT wait for GUI-subsystem processes spawned with `&`,
+      # so $LASTEXITCODE stays empty and stdout capture is unreliable.
+      # Launch via Start-Process -Wait -PassThru and trust the ExitCode
+      # plus the smoke-marker file the binary writes next to itself
+      # (MP_SMOKE_MARKER) — never stdout.
       - name: Launch smoke test (Windows)
         if: matrix.os == 'windows-latest'
         shell: pwsh
@@ -137,15 +138,15 @@ jobs:
           $exe = "target/x86_64-pc-windows-msvc/release/musicplayer-desktop.exe"
           if (-not (Test-Path $exe)) { Write-Error "exe missing: $exe"; exit 1 }
           $marker = "target/x86_64-pc-windows-msvc/release/smoke-marker.txt"
-          # 1. --version exits 0 (stdout is not attached for GUI-subsystem
-          #    exes; the exit code is the contract).
-          & $exe --version
-          if ($LASTEXITCODE -ne 0) { Write-Error "--version exited $LASTEXITCODE"; exit 1 }
-          Write-Host "--version exit code 0 OK"
+          # 1. --version exits 0.
+          $p = Start-Process -FilePath $exe -ArgumentList '--version' -Wait -PassThru -NoNewWindow
+          Write-Host "--version exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Error "--version exited $($p.ExitCode)"; exit 1 }
           # 2. --smoke-test initializes every subsystem headlessly, exits 0,
           #    and writes the PASSED marker file next to the binary.
-          & $exe --smoke-test
-          if ($LASTEXITCODE -ne 0) { Write-Error "--smoke-test exited $LASTEXITCODE"; exit 1 }
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -Wait -PassThru -NoNewWindow
+          Write-Host "--smoke-test exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Write-Error "--smoke-test exited $($p.ExitCode)"; exit 1 }
           if (-not (Test-Path $marker)) { Write-Error "smoke marker file missing: $marker"; exit 1 }
           $content = (Get-Content $marker -Raw)
           Write-Host "smoke marker: $content"
