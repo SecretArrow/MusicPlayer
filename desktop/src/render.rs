@@ -254,7 +254,16 @@ impl ApplicationHandler for VelloApp {
         }
     }
 
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // Surface recovery: if the surfaces list is empty but we still hold
+        // a window (first-frame occlusion on Windows, device reset, or a
+        // lost swapchain), re-create it here instead of waiting for a
+        // `resumed` event that may never come (winit does not re-emit
+        // `resumed` on Windows after the first frame).
+        if self.surfaces.is_empty() && self.window.is_some() {
+            self.resumed(event_loop);
+        }
+
         // Continuous redraw while playing; idle otherwise (no CPU burn when stopped).
         if self.state.controller.state() == audio_core::PlaybackState::Playing {
             if let Some(window) = &self.window {
@@ -626,8 +635,17 @@ impl VelloApp {
         let surface_texture = match s.surface.surface.get_current_texture() {
             Ok(t) => t,
             Err(e) => {
-                log::warn!("get_current_texture failed: {e}; recreating surface next frame");
+                // Outdated/occluded/lost surface (common on the FIRST frame
+                // on Windows, where the window may briefly report as
+                // occluded — gfx-rs/wgpu#9430). Recreate the surface and
+                // request another frame instead of leaving a black window
+                // forever: clearing `surfaces` makes `resumed`/the next
+                // `about_to_wait` re-create it via `ensure_surface`.
+                log::warn!("get_current_texture failed: {e}; recreating surface");
                 self.surfaces.clear();
+                if let Some(window) = self.window.as_ref() {
+                    window.request_redraw();
+                }
                 return;
             }
         };

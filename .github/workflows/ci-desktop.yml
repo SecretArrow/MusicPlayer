@@ -118,6 +118,28 @@ jobs:
         working-directory: desktop
         run: cargo build --release --target ${{ matrix.target }}
 
+      # ── REAL Windows launch verification ──────────────────────────────
+      # The Windows runner builds the exe but never LAUNCHED it before:
+      # a binary can link fine and still crash/hang at runtime (the
+      # "Initialising in parallel using 10 threads" console + black window
+      # report). --version and --smoke-test are headless (no window, no
+      # audio device needed), so they run anywhere — including here.
+      - name: Launch smoke test (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $exe = "target/x86_64-pc-windows-msvc/release/musicplayer-desktop.exe"
+          if (-not (Test-Path $exe)) { Write-Error "exe missing: $exe"; exit 1 }
+          # 1. --version exits 0 and prints the package version.
+          $v = & $exe --version
+          if ($LASTEXITCODE -ne 0) { Write-Error "--version exited $LASTEXITCODE"; exit 1 }
+          Write-Host "--version: $v"
+          if ($v -notmatch 'musicplayer-desktop') { Write-Error "--version output wrong: $v"; exit 1 }
+          # 2. --smoke-test initializes every subsystem headlessly and exits 0.
+          & $exe --smoke-test
+          if ($LASTEXITCODE -ne 0) { Write-Error "--smoke-test exited $LASTEXITCODE"; exit 1 }
+          Write-Host "launch smoke test PASSED"
+
       - name: Package portable (Windows)
         if: matrix.os == 'windows-latest'
         shell: pwsh
@@ -160,9 +182,9 @@ jobs:
       # dispatches. This step rebuilds the entire desktop crate for the
       # x86_64-pc-windows-gnu target (separate from the msvc build that the
       # windows-latest runner already produces and ships), costing ~130s of
-      # Linux runner time per run. Skipping it on push runs keeps the rolling
-      # edge loop fast; tagged releases still get the extra verification
-      # before a stable version is cut.
+      # Linux runner time per run. Skipping it on push runs keeps the loop
+      # fast; tagged releases still get the extra verification before a
+      # stable version is cut.
       - name: Wine smoke test (Windows binary on Linux runner)
         id: wine
         if: matrix.os == 'ubuntu-latest' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
@@ -172,6 +194,11 @@ jobs:
           # Cross-build the Windows binary so we can smoke-test it under Wine.
           rustup target add x86_64-pc-windows-gnu
           cd desktop && cargo build --release --target x86_64-pc-windows-gnu
+          # Actually EXECUTE it under Wine (the old step only cross-built and
+          # never ran the exe — a runtime crash could never be caught here).
+          exe="target/x86_64-pc-windows-gnu/release/musicplayer-desktop.exe"
+          wine "$exe" --version
+          wine "$exe" --smoke-test
 
       - name: Warn if Wine smoke test failed
         if: matrix.os == 'ubuntu-latest' && steps.wine.outcome == 'failure'

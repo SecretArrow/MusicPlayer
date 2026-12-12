@@ -4,6 +4,16 @@
 //! playback controller, and hands rendering to `render::VelloApp`.
 //! The event loop is the single source of truth for input + redraw.
 
+// Hide the console window on Windows release builds (debug builds keep it:
+// logs are useful during development). Without this, the shipped .exe opens
+// a black console window next to the player window — and since Vello's
+// shader init prints "Initialising in parallel using N threads", users saw
+// a console full of log text and read it as an error. `--version` /
+// `--smoke-test` still print to stdout even with this attribute: it hides
+// the console window when launched from Explorer, but stdout stays attached
+// when stdout is already redirected (CI pipes).
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 mod app;
