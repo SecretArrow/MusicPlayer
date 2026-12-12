@@ -40,6 +40,8 @@ data class Track(
     val bitrateKbps: Int = 0,
     val sampleRate: Int = 0,
     val addedAtSecs: Long = 0L,
+    /** Real file size from MediaStore/SAF provider, null when unknown. */
+    val sizeInBytes: Long? = null,
 ) {
     val durationLabel: String
         get() = "${durationSecs / 60}:${(durationSecs % 60).toString().padStart(2, '0')}"

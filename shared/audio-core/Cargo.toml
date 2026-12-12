@@ -24,14 +24,11 @@ metadata = ["dep:lofty"]
 effects = []
 # CPAL audio output backend (opt-in; desktop/Android enable it separately).
 audio_output = ["dep:cpal"]
-# UniFFI bindings for Kotlin/Swift consumption.
-uniffi = ["dep:uniffi"]
 
 [dependencies]
 symphonia = { version = "0.5", optional = true, default-features = false, features = ["mp3", "vorbis", "flac", "wav", "pcm", "aac", "isomp4"] }
 lofty = { version = "0.21", optional = true }
 cpal = { version = "0.15", optional = true }
-uniffi = { version = "0.28", optional = true }
 parking_lot = "0.12"
 crossbeam-channel = "0.5"
 thiserror = "1.0"

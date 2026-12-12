@@ -43,27 +43,6 @@ pub enum PlaybackState {
     Ended,
 }
 
-/// Events the controller emits (UI can subscribe).
-#[derive(Debug, Clone, Serialize)]
-pub enum PlaybackEvent {
-    StateChanged(PlaybackState),
-    /// Current track changed.
-    TrackChanged {
-        id: String,
-        duration_secs: f64,
-    },
-    /// Position update (throttled).
-    Position {
-        secs: f64,
-    },
-    /// Track finished; controller auto-advanced to next.
-    TrackEnded {
-        id: String,
-    },
-    /// Error during playback.
-    Error(String),
-}
-
 /// Errors surfaced by the controller.
 #[derive(Debug, Error)]
 pub enum PlaybackError {
@@ -299,15 +278,16 @@ fn decoder_thread_loop(
                     match d.next_block() {
                         Ok(Some(frame)) => {
                             ctrl.on_decoder_position(d.position());
-                            // Push samples into the ring (with EQ applied).
-                            let eq_settings_snapshot = ctrl.eq_settings();
-                            let mut eq = BiquadEq::from_settings(
-                                frame.sample_rate as f64,
-                                &eq_settings_snapshot,
-                            );
-                            let mut samples = frame.samples.clone();
-                            eq.process_buffer(&mut samples);
-                            for s in samples {
+                            // Push RAW samples into the ring. EQ is applied
+                            // exactly once, in the CPAL callback
+                            // (`drain_samples_with_eq`), whose filter chain is
+                            // persistent and updated live via
+                            // `AudioOutput::update_eq`. Applying it here too
+                            // (as an earlier version did, rebuilding the
+                            // biquad chain every block) doubled the effective
+                            // gain and reset filter state per block, causing
+                            // clicks.
+                            for s in frame.samples {
                                 if ctrl.ring_tx.send(s).is_err() {
                                     break; // ring full — back off
                                 }

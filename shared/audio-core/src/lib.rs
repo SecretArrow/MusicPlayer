@@ -37,7 +37,7 @@ pub use decoder::{DecodedFrame, Decoder, DecoderError, ProbeResult};
 pub use effects::{preset_gains, preset_names, Biquad, BiquadEq, EqBand, EqSettings, EQ_FREQS};
 pub use library::{Library, LibraryEntry, ScanProgress};
 pub use metadata::{Artwork, AudioMetadata};
-pub use playback::{PlaybackController, PlaybackEvent, PlaybackState};
+pub use playback::{PlaybackController, PlaybackState};
 pub use playlist::{Playlist, PlaylistId, PlaylistStore};
 pub use queue::{RepeatMode, ShuffleMode, TrackQueue};
 

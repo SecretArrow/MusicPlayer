@@ -81,6 +81,16 @@ object EqBus {
 }
 
 /**
+ * Crossfade on/off flag published to the media service, which owns the audio
+ * path. The VM only stores the preference; the actual fade is performed by
+ * [com.musicplayer.app.media.CrossfadeEngine] on the service's players, so
+ * the preference genuinely changes the audio, not just app state.
+ */
+object CrossfadeBus {
+    val enabled: MutableStateFlow<Boolean> = MutableStateFlow(false)
+}
+
+/**
  * Playback preferences (volume / speed / crossfade / audio quality) persisted
  * in a dedicated DataStore owned by this file, so no other file has to change
  * to support them. Theme, EQ, likes, history and last-played remain in
@@ -513,12 +523,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Crossfade is persisted as a user preference only. A single ExoPlayer
-     * instance cannot crossfade between two MediaItems (that needs two
-     * simultaneous players), so toggling it does not alter the audio path.
+     * Enables/disables real audio crossfade. The preference is persisted AND
+     * published on [CrossfadeBus] — the media service's [CrossfadeEngine]
+     * collects it and performs an actual fade-out/fade-in between the last
+     * seconds of a track and the first seconds of the next one, using a
+     * second ExoPlayer instance.
      */
     fun setCrossfade(enabled: Boolean) {
         _crossfade.value = enabled
+        CrossfadeBus.enabled.value = enabled
         viewModelScope.launch { PlaybackPrefsStore.saveCrossfade(appContext, enabled) }
     }
 
@@ -821,6 +834,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         return null
     }
 
+    /** Document size in bytes via ContentResolver (OpenableColumns.SIZE), or null. */
+    private fun queryDocumentSize(uri: Uri): Long? {
+        runCatching {
+            appContext.contentResolver.query(
+                uri, arrayOf(OpenableColumns.SIZE), null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                    if (idx >= 0 && !c.isNull(idx)) return c.getLong(idx)
+                }
+            }
+        }
+        return null
+    }
+
     /**
      * Builds a [Track] from a real content URI. Metadata (title/artist/album/
      * genre/year/duration/bitrate) comes from [MediaMetadataRetriever]; the
@@ -854,6 +882,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         val fallbackTitle = displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+        // Real document size from the SAF provider (OpenableColumns.SIZE);
+        // the old code never queried it, leaving imports without a size.
+        val sizeBytes = queryDocumentSize(uri)
         return Track(
             id = uri.toString(),
             title = title ?: fallbackTitle ?: "Unknown Title",
@@ -868,6 +899,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             bitrateKbps = bitrateKbps,
             sampleRate = 0,
             addedAtSecs = System.currentTimeMillis() / 1000L,
+            sizeInBytes = sizeBytes,
             cover = DEFAULT_TRACK_COVER,
         )
     }
@@ -1022,9 +1054,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _crossfade.value = prefs.crossfade
         _audioQuality.value = prefs.audioQuality
 
-        // Push the restored EQ + volume: EqBus feeds the service's RealEqEffect,
-        // the Rust engine mirror keeps desktop-parity biquads in sync.
+        // Push the restored EQ + volume + crossfade: EqBus feeds the
+        // service's RealEqEffect, CrossfadeBus the service's CrossfadeEngine,
+        // and the Rust engine mirror keeps desktop-parity biquads in sync.
         pushEqToNative()
+        CrossfadeBus.enabled.value = prefs.crossfade
         NativeEngine.player()?.setVolume(_volume.value)
 
         // Real library: persisted device content. Empty simply means the user

@@ -362,16 +362,20 @@ fn index_one(path: &Path) -> Result<LibraryEntry, LibraryError> {
     })
 }
 
-/// Spawn a background scan thread. Returns a `Receiver` for progress events.
-pub fn spawn_scan(root: PathBuf) -> Receiver<ScanProgress> {
+/// Spawn a background scan thread. Returns the progress receiver plus a
+/// receiver for the FINAL scanned library — the library the thread built is
+/// no longer dropped on the floor.
+pub fn spawn_scan(root: PathBuf) -> (Receiver<ScanProgress>, Receiver<Library>) {
     let (tx, rx) = bounded(64);
+    let (lib_tx, lib_rx) = bounded(1);
     std::thread::spawn(move || {
         let mut lib = Library::new();
         let _ = scan_dir_into(root, &mut lib, &tx);
-        // Note: caller should also receive the final library through a
-        // separate channel; here we only stream progress.
+        // Hand the finished library to the caller (blocking send is fine:
+        // the receiver holds capacity 1 and outlives the scan in practice).
+        let _ = lib_tx.send(lib);
     });
-    rx
+    (rx, lib_rx)
 }
 
 /// Shared library wrapper.

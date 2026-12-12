@@ -64,7 +64,10 @@ jobs:
         working-directory: shared/audio-core
         run: cargo test --no-default-features --features decoder,metadata,effects --no-fail-fast
 
-      - name: Test (all features including audio_output + uniffi)
+      # `--all-features` now means decoder+metadata+effects+audio_output; the
+      # dead `uniffi` feature was removed from audio-core (UniFFI bindings
+      # live in android/rust, which has its own uniffi dep).
+      - name: Test (all features including audio_output)
         working-directory: shared/audio-core
         run: cargo test --all-features --no-fail-fast
 

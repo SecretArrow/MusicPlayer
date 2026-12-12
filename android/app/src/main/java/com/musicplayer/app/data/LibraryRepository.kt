@@ -99,6 +99,7 @@ class LibraryRepository(private val context: Context) {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.TRACK,
             MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.SIZE,
         )
 
         val tracks = mutableListOf<Track>()
@@ -127,6 +128,7 @@ class LibraryRepository(private val context: Context) {
         val durationMs = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION))
         val trackNumber = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK))
         val addedAtSecs = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED))
+        val sizeBytes = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE))
 
         val uri = ContentUris.withAppendedId(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
@@ -146,6 +148,7 @@ class LibraryRepository(private val context: Context) {
             uri = uri,
             trackNumber = trackNumber,
             addedAtSecs = addedAtSecs,
+            sizeInBytes = sizeBytes.takeIf { it > 0 },
         )
     }
 
@@ -207,6 +210,7 @@ private fun writeTrack(track: Track): String = StringBuilder().apply {
     append(",\"bitrateKbps\":").append(track.bitrateKbps)
     append(",\"sampleRate\":").append(track.sampleRate)
     append(",\"addedAtSecs\":").append(track.addedAtSecs)
+    append(",\"sizeInBytes\":").append(track.sizeInBytes ?: 0L)
     append('}')
 }.toString()
 
@@ -232,6 +236,7 @@ private fun parseTracks(json: String): List<Track> {
             bitrateKbps = obj.optInt("bitrateKbps", 0),
             sampleRate = obj.optInt("sampleRate", 0),
             addedAtSecs = obj.optLong("addedAtSecs", 0L),
+            sizeInBytes = obj.optLong("sizeInBytes", 0L).takeIf { it > 0 },
         )
     }
     return tracks

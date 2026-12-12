@@ -42,9 +42,17 @@ class MusicPlayerMediaService : MediaLibraryService() {
     private var player: ExoPlayer? = null
     private var session: MediaLibrarySession? = null
     private var realEq: RealEqEffect? = null
+    private var crossfade: CrossfadeEngine? = null
 
     /** Scope for the EqBus collector — cancelled in [onDestroy]. */
     private val eqScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Builds the audio-attributes-matched player used for crossfades. */
+    fun buildFadePlayer(audioAttributes: AudioAttributes): ExoPlayer =
+        ExoPlayer.Builder(this)
+            .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
+            .setHandleAudioBecomingNoisy(true)
+            .build()
 
     override fun onCreate() {
         super.onCreate()
@@ -60,6 +68,20 @@ class MusicPlayerMediaService : MediaLibraryService() {
                 addListener(object : Player.Listener {
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         // The queue VM mirrors transitions; nothing to do here.
+                    }
+
+                    // Crossfade check: every position/state change is a chance
+                    // to detect "N ms remaining" and start the fade.
+                    override fun onPositionDiscontinuity(
+                        oldPosition: Player.PositionInfo,
+                        newPosition: Player.PositionInfo,
+                        reason: Int,
+                    ) {
+                        crossfade?.onTick()
+                    }
+
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        crossfade?.onTick()
                     }
                 })
             }
@@ -83,6 +105,40 @@ class MusicPlayerMediaService : MediaLibraryService() {
             Log.w(TAG, "Platform equalizer unavailable — EQ changes won't affect audio")
         }
 
+        // Real crossfade engine: owns a second ExoPlayer and swaps it into the
+        // session when a track nears its end (only when the user preference
+        // is on). On swap the session + EQ re-bind to the new player.
+        val engine = CrossfadeEngine(this) { newPlayer ->
+            // Re-bind the session to the swapped player. The old session is
+            // released first — Media3 supports re-setting the player via a
+            // new builder only after the old session is gone.
+            realEq?.release()
+            realEq = null
+            session?.release()
+            session = buildSession(newPlayer)
+            player = newPlayer
+            // Re-attach the platform equalizer to the new player's session.
+            val eq = RealEqEffect()
+            if (eq.attach(newPlayer)) {
+                realEq = eq
+                EqBus.current.value?.let { eq.apply(it) }
+            } else {
+                Log.w(TAG, "Platform equalizer unavailable after crossfade swap")
+            }
+            engine.bind(newPlayer)
+        }
+        engine.bind(player!!)
+        crossfade = engine
+
+        session = buildSession(player!!)
+    }
+
+    /**
+     * Builds the MediaLibrarySession bound to [p]. Called once at onCreate
+     * and again after every crossfade player swap — the new (already
+     * faded-in) player takes over the session.
+     */
+    private fun buildSession(p: ExoPlayer): MediaLibrarySession {
         val sessionActivityIntent = Intent(this, MainActivity::class.java).let { intent ->
             PendingIntent.getActivity(
                 this, 0, intent,
@@ -154,7 +210,7 @@ class MusicPlayerMediaService : MediaLibraryService() {
             }
         }
 
-        session = MediaLibrarySession.Builder(this, player!!, callback)
+        return MediaLibrarySession.Builder(this, p, callback)
             .setSessionActivity(sessionActivityIntent)
             .build()
     }
@@ -169,6 +225,8 @@ class MusicPlayerMediaService : MediaLibraryService() {
 
     override fun onDestroy() {
         eqScope.cancel()
+        crossfade?.release()
+        crossfade = null
         realEq?.release()
         realEq = null
         session?.release()

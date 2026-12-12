@@ -199,11 +199,20 @@ pub mod symphonia_decoder {
                 .map_err(|e| DecoderError::UnsupportedCodec(e.to_string()))?;
 
             let mut format = probed.format;
-            let format_name = format
-                .metadata()
-                .current()
-                .and(None)
-                .unwrap_or_else(|| "unknown".into());
+            // Container/format short name. `ProbedMetadata` doesn't carry the
+            // container name, but `FormatReader` impls (MpaReader, OgaReader,
+            // FlacReader, ...) are named after it — `std::any::type_name`
+            // yields e.g. "symphonia_format_isomp4::reader::Isomp4Reader",
+            // from which we take the last path segment and strip the
+            // "Reader" suffix. The old code used `.and(None)` — a bug that
+            // always produced None and hardcoded "unknown".
+            let type_name = std::any::type_name_of_val(&*format);
+            let format_name = type_name
+                .rsplit("::")
+                .next()
+                .unwrap_or(type_name)
+                .trim_end_matches("Reader")
+                .to_lowercase();
 
             let codec_name = codec_params.codec.to_string();
             let duration_secs = codec_params
