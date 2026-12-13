@@ -74,6 +74,12 @@ fun MusicPlayerApp(viewModel: PlayerViewModel = viewModel()) {
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
+        // Refresh the permission-driven UI state for BOTH outcomes: when the
+        // user granted access (card must disappear + first scan starts) and
+        // when they denied it (card stays, no scan). Without this, the
+        // "Grant music access" card never cleared — the launcher callback
+        // only kicked off a scan and left `_permissionNeeded` true forever.
+        viewModel.refreshPermissionState()
         if (grants.values.any { it }) {
             viewModel.scanDeviceMusic()
         }

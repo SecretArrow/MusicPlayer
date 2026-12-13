@@ -70,10 +70,13 @@ private data class BottomDestination(
     val icon: ImageVector,
 )
 
+// Tab order: Home → Library → Player → Queue → Settings. Library before
+// Player because browsing/picking a track is the entry point to playback;
+// placing Player first when nothing is loaded yet felt dead on cold start.
 private val bottomDestinations = listOf(
     BottomDestination(Routes.HOME, "Home", Icons.Filled.Home),
-    BottomDestination(Routes.PLAYER, "Player", Icons.Filled.PlayCircle),
     BottomDestination(Routes.LIBRARY, "Library", Icons.Filled.LibraryMusic),
+    BottomDestination(Routes.PLAYER, "Player", Icons.Filled.PlayCircle),
     BottomDestination(Routes.QUEUE, "Queue", Icons.Filled.QueueMusic),
     BottomDestination(Routes.SETTINGS, "Settings", Icons.Filled.Settings),
 )

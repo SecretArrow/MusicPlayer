@@ -644,6 +644,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Re-evaluates [permissionNeeded] from the OS and kicks off a first
+     * device scan when access was just granted. Call this from the
+     * ActivityResult-launcher callback (the modern Compose path) — unlike
+     * [requestPermission] it does not depend on the Activity's
+     * onRequestPermissionsResult, and without it the "Grant music access"
+     * card stays on screen forever after the user taps Allow.
+     */
+    fun refreshPermissionState() {
+        val granted = hasAudioPermission()
+        _permissionNeeded.value = !granted
+        if (granted && _library.value.isEmpty()) {
+            scanDeviceMusic()
+        }
+    }
+
     // ------------------------------------------------------ scan / import
 
     /**
