@@ -25,12 +25,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -66,6 +74,8 @@ import com.musicplayer.app.data.EqPresets
 import com.musicplayer.app.ui.theme.BuiltInThemes
 import com.musicplayer.app.ui.theme.PlayerTheme
 import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.cardCornerRadius
+import com.musicplayer.app.ui.theme.coverShape
 import com.musicplayer.app.viewmodel.PlayerViewModel
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -83,29 +93,192 @@ private fun snapRate(value: Float): Float =
 
 private fun formatDb(v: Int): String = if (v > 0) "+$v" else "$v"
 
+/** One hub row: icon + title + description + chevron. */
+private data class SettingsEntry(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val description: String,
+)
+
+private val settingsEntries = listOf(
+    SettingsEntry(Icons.Filled.Palette, "Appearance", "10 themes — each restyles colors, shapes and layout"),
+    SettingsEntry(Icons.Filled.MusicNote, "Library", "Rescan device, import folders and files"),
+    SettingsEntry(Icons.Filled.GraphicEq, "Equalizer", "10 bands, -12…+12 dB, presets"),
+    SettingsEntry(Icons.Filled.Tune, "Playback", "Speed, fade transitions, audio quality"),
+    SettingsEntry(Icons.Filled.Info, "About", "Version and app info"),
+)
+
 /**
- * Settings — theme picker (10 built-in themes), equalizer with 10 vertical
- * faders + preset dropdown, playback speed, crossfade, audio quality, a
- * Library section (track count, rescan, folder/file import) and an about
- * section showing recently played tracks resolved from the library.
+ * Settings hub — a clear list of sections; each row opens its own full-screen
+ * page (an activity-equivalent route: Appearance / Library / Equalizer /
+ * Playback / About) so every setting gets room and the parent stays clean.
  */
 @Composable
 fun SettingsScreen(
     viewModel: PlayerViewModel,
     onRequestPermission: () -> Unit = {},
+    onOpenSection: (String) -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val eq by viewModel.eq.collectAsState()
-    val playbackSpeed by viewModel.playbackSpeed.collectAsState()
-    val crossfade by viewModel.crossfade.collectAsState()
-    val audioQuality by viewModel.audioQuality.collectAsState()
-    val library by viewModel.library.collectAsState()
-    val recentPlayed by viewModel.recentPlayed.collectAsState()
-    val scanProgress by viewModel.scanProgress.collectAsState()
-    val selectedTheme = ThemeManager.currentTheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Text(
+            text = "Settings",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Each section opens its own screen",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        settingsEntries.forEach { entry ->
+            SettingsEntryRow(entry = entry, onClick = { onOpenSection(entry.title) })
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
 
-    // SAF launchers — persistable grant is taken here (best effort) so the
-    // chosen tree/file stays readable after reboots.
+@Composable
+private fun SettingsEntryRow(entry: SettingsEntry, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = entry.icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = entry.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** Shared full-screen scaffold for every settings sub-page. */
+@Composable
+private fun SettingsSubScreen(
+    title: String,
+    onBack: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back to settings",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        content()
+    }
+}
+
+// ------------------------------------------------------------ pages
+
+/** Appearance page — full theme picker with per-layout notes. */
+@Composable
+fun AppearanceSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
+    val selectedTheme = ThemeManager.currentTheme
+    SettingsSubScreen(title = "Appearance", onBack = onBack) {
+        Text(
+            text = "Each theme restyles the whole player — colors, cover shapes and the Now Playing layout.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        BuiltInThemes.chunked(2).forEach { rowThemes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                rowThemes.forEach { theme ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        ThemeCard(
+                            theme = theme,
+                            selected = theme.key == selectedTheme.key,
+                            onSelect = { viewModel.selectTheme(theme.key) },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+/** Library page — track count, rescan, folder/file import. */
+@Composable
+fun LibrarySettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val library by viewModel.library.collectAsState()
+    val scanProgress by viewModel.scanProgress.collectAsState()
+
     val importFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri: Uri? ->
@@ -125,311 +298,271 @@ fun SettingsScreen(
         if (uris.isNotEmpty()) viewModel.importFiles(uris)
     }
 
+    SettingsSubScreen(title = "Library", onBack = onBack) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${library.size} ${if (library.size == 1) "track" else "tracks"} in your library",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = scanProgress ?: "Scanned from your device plus imported files",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary.takeIf { scanProgress != null }
+                        ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = { viewModel.scanDeviceMusic() }) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = "Rescan device for music",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { importFolderLauncher.launch(null) }) {
+                Icon(
+                    imageVector = Icons.Filled.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Import folder")
+            }
+            TextButton(onClick = { importFilesLauncher.launch(arrayOf("audio/*")) }) {
+                Icon(
+                    imageVector = Icons.Filled.UploadFile,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Import files")
+            }
+        }
+    }
+}
+
+/** Equalizer page — enable switch, preset dropdown, 10 vertical faders. */
+@Composable
+fun EqualizerSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
+    val eq by viewModel.eq.collectAsState()
+
+    SettingsSubScreen(title = "Equalizer", onBack = onBack) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Filled.GraphicEq,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Enable equalizer",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "10 bands, -12…+12 dB",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = eq.enabled,
+                onCheckedChange = { viewModel.setEqEnabled(it) },
+            )
+        }
+
+        Spacer(Modifier.height(8.dp))
+        SettingDropdown(
+            options = EqPresets.PRESETS.keys.toList(),
+            selected = eq.preset,
+            label = { it.replaceFirstChar { c -> c.uppercase() } },
+            onSelect = { viewModel.applyEqPresetAndEnable(it) },
+            modifier = Modifier.width(220.dp),
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(180.dp)
+                .alpha(if (eq.enabled) 1f else 0.5f),
+        ) {
+            eq.bands.forEachIndexed { index, band ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    VerticalSlider(
+                        value = band.toFloat(),
+                        onValueChange = { viewModel.setEqBand(index, it.roundToInt()) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = formatDb(band),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (band != 0) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                    Text(
+                        text = EqPresets.BAND_LABELS.getOrElse(index) { "" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Playback page — speed slider, crossfade toggle, quality dropdown. */
+@Composable
+fun PlaybackSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
+    val playbackSpeed by viewModel.playbackSpeed.collectAsState()
+    val crossfade by viewModel.crossfade.collectAsState()
+    val audioQuality by viewModel.audioQuality.collectAsState()
+
+    SettingsSubScreen(title = "Playback", onBack = onBack) {
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Text(
+                text = "Playback speed",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "%.2fx".format(playbackSpeed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Slider(
+                value = snapRate(playbackSpeed),
+                onValueChange = { viewModel.setPlaybackSpeed(snapRate(it)) },
+                valueRange = 0.5f..2f,
+                colors = SliderDefaults.colors(
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                ),
+            )
+        }
+
+        ToggleRow(
+            label = "Fade transitions",
+            description = "Smooth fade in/out on play, pause and track change",
+            checked = crossfade,
+            onCheckedChange = { viewModel.setCrossfade(it) },
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Audio quality",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "Preferred bitrate for local playback",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            SettingDropdown(
+                options = QUALITY_LABELS.keys.toList(),
+                selected = audioQuality,
+                label = { QUALITY_LABELS[it] ?: it },
+                onSelect = { viewModel.setAudioQuality(it) },
+                modifier = Modifier.width(190.dp),
+            )
+        }
+    }
+}
+
+/** About page — logo, version, description, recently played. */
+@Composable
+fun AboutSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
+    val library by viewModel.library.collectAsState()
+    val recentPlayed by viewModel.recentPlayed.collectAsState()
     val recentTitles = remember(recentPlayed, library) {
         recentPlayed.take(3).mapNotNull { id ->
             viewModel.trackById(id)?.title
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(
-            text = "Settings",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-
-        // ------------------------------------------------ Appearance
-        SettingsSection("Appearance") {
+    SettingsSubScreen(title = "About", onBack = onBack) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    RoundedCornerShape(14.dp),
+                )
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Text(
-                text = "10 built-in themes restyle the whole player instantly.",
+                text = "Aurora Player",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "Version ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(10.dp))
-            BuiltInThemes.chunked(2).forEach { rowThemes ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    rowThemes.forEach { theme ->
-                        Box(modifier = Modifier.weight(1f)) {
-                            ThemeCard(
-                                theme = theme,
-                                selected = theme.key == selectedTheme.key,
-                                onSelect = { viewModel.selectTheme(theme.key) },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-        }
-
-        // ------------------------------------------------ Library
-        SettingsSection("Library") {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "${library.size} ${if (library.size == 1) "track" else "tracks"} in your library",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = scanProgress ?: "Scanned from your device plus imported files",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary.takeIf { scanProgress != null }
-                            ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { viewModel.scanDeviceMusic() }) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Rescan device for music",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { importFolderLauncher.launch(null) }) {
-                    Icon(
-                        imageVector = Icons.Filled.FolderOpen,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Import folder")
-                }
-                TextButton(onClick = { importFilesLauncher.launch(arrayOf("audio/*")) }) {
-                    Icon(
-                        imageVector = Icons.Filled.UploadFile,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Import files")
-                }
-            }
-        }
-
-        // ------------------------------------------------ Equalizer
-        SettingsSection("Equalizer") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.GraphicEq,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Enable equalizer",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = "10 bands, -12…+12 dB",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = eq.enabled,
-                    onCheckedChange = { viewModel.setEqEnabled(it) },
-                )
-            }
-
             Spacer(Modifier.height(8.dp))
-            SettingDropdown(
-                options = EqPresets.PRESETS.keys.toList(),
-                selected = eq.preset,
-                label = { it.replaceFirstChar { c -> c.uppercase() } },
-                onSelect = { viewModel.applyEqPresetAndEnable(it) },
-                modifier = Modifier.width(220.dp),
+            Text(
+                text = "Plays the audio files stored on your device. " +
+                    "The library is built by scanning local storage or importing " +
+                    "folders and files. Cover art is rendered with gradients. " +
+                    "Built with Jetpack Compose and Material 3.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .alpha(if (eq.enabled) 1f else 0.5f),
-            ) {
-                eq.bands.forEachIndexed { index, band ->
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        VerticalSlider(
-                            value = band.toFloat(),
-                            onValueChange = { viewModel.setEqBand(index, it.roundToInt()) },
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = formatDb(band),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (band != 0) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                        Text(
-                            text = EqPresets.BAND_LABELS.getOrElse(index) { "" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        // ------------------------------------------------ Playback
-        SettingsSection("Playback") {
-            Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Text(
-                    text = "Playback speed",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "%.2fx".format(playbackSpeed),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Slider(
-                    value = snapRate(playbackSpeed),
-                    onValueChange = { viewModel.setPlaybackSpeed(snapRate(it)) },
-                    valueRange = 0.5f..2f,
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        thumbColor = MaterialTheme.colorScheme.primary,
-                    ),
-                )
-            }
-
-            ToggleRow(
-                label = "Fade transitions",
-                description = "Smooth fade in/out on play, pause and track change",
-                checked = crossfade,
-                onCheckedChange = { viewModel.setCrossfade(it) },
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Recently played: " +
+                    recentTitles.joinToString(", ").ifEmpty { "—" },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Audio quality",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = "Preferred bitrate for local playback",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                SettingDropdown(
-                    options = QUALITY_LABELS.keys.toList(),
-                    selected = audioQuality,
-                    label = { QUALITY_LABELS[it] ?: it },
-                    onSelect = { viewModel.setAudioQuality(it) },
-                    modifier = Modifier.width(190.dp),
-                )
-            }
-        }
-
-        // ------------------------------------------------ About
-        SettingsSection("About") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(
-                        BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        RoundedCornerShape(14.dp),
-                    )
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "Aurora Player",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "Version ${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Plays the audio files stored on your device. " +
-                        "The library is built by scanning local storage or importing " +
-                        "folders and files. Cover art is rendered with gradients. " +
-                        "Built with Jetpack Compose and Material 3.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "Recently played: " +
-                        recentTitles.joinToString(", ").ifEmpty { "—" },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
         }
     }
 }
 
 // ------------------------------------------------------------- helpers
-
-@Composable
-private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        Spacer(Modifier.height(8.dp))
-        content()
-    }
-}
 
 @Composable
 private fun ToggleRow(
@@ -458,7 +591,11 @@ private fun ToggleRow(
     }
 }
 
-/** Theme swatch card — gradient of the theme palette + accent dot. */
+/**
+ * Theme swatch card — the preview now renders the theme's own layout form:
+ * a circle on Vinyl, a near-square on Cyber, a tile grid hint on Mosaic,
+ * etc. (colors from the palette, shape from [PlayerTheme.layout]).
+ */
 @Composable
 private fun ThemeCard(theme: PlayerTheme, selected: Boolean, onSelect: () -> Unit) {
     val borderColor =
@@ -482,15 +619,15 @@ private fun ThemeCard(theme: PlayerTheme, selected: Boolean, onSelect: () -> Uni
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.linearGradient(listOf(theme.background, theme.surface))),
         ) {
+            // Per-layout preview artifact: the cover shape the theme uses.
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
-                    .width(40.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .size(30.dp)
+                    .clip(theme.layout.coverShape())
                     .background(theme.accent),
-            ) { }
+            )
             if (selected) {
                 Icon(
                     imageVector = Icons.Filled.Check,
@@ -510,7 +647,7 @@ private fun ThemeCard(theme: PlayerTheme, selected: Boolean, onSelect: () -> Uni
                     .size(10.dp)
                     .clip(CircleShape)
                     .background(theme.accent),
-            ) { }
+            )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = theme.label,

@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.data.Track
+import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.coverShape
 
 /** Formats seconds as `m:ss` for the progress and duration labels. */
 internal fun formatSeconds(seconds: Float): String {
@@ -43,7 +45,12 @@ internal fun formatSeconds(seconds: Float): String {
     return "$mins:$secs"
 }
 
-/** Gradient album/playlist cover used everywhere. */
+/**
+ * Gradient album/playlist cover used everywhere. The cover shape follows the
+ * active theme layout ([ThemeLayout.coverShape]) so covers are circles on
+ * Vinyl, capsules on Glass, near-squares on Cyber and so on — themes differ
+ * in form, not only in color.
+ */
 @Composable
 internal fun GradientCover(
     colors: List<Color>,
@@ -51,10 +58,11 @@ internal fun GradientCover(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 8.dp,
 ) {
+    val shape = ThemeManager.currentTheme.layout.coverShape()
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(cornerRadius))
+            .clip(shape)
             .background(
                 if (colors.size >= 2) {
                     Brush.linearGradient(colors)

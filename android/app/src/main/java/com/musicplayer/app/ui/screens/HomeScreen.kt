@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.data.Playlist
 import com.musicplayer.app.data.Track
+import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.cardCornerRadius
 import com.musicplayer.app.viewmodel.PlayerViewModel
 import java.util.Calendar
 
@@ -254,9 +256,10 @@ private fun greeting(): String {
 /** Shown when the audio-read permission is missing: offers the request flow. */
 @Composable
 private fun PermissionHintCard(onRequestPermission: () -> Unit) {
+    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(themeCardRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
@@ -295,9 +298,10 @@ private fun EmptyLibraryCard(
     onScanDevice: () -> Unit,
     onImportFolder: () -> Unit,
 ) {
+    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(themeCardRadius),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 3.dp,
     ) {
@@ -351,10 +355,11 @@ private fun EmptyLibraryCard(
 /** Square gradient album card for recently played / recently added tracks. */
 @Composable
 private fun AlbumCard(track: Track, onClick: () -> Unit) {
+    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
     Column(
         modifier = Modifier
             .width(132.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(themeCardRadius))
             .clickable(onClick = onClick)
             .padding(4.dp),
     ) {
@@ -362,7 +367,7 @@ private fun AlbumCard(track: Track, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(themeCardRadius))
                 .background(Brush.linearGradient(track.gradientColors)),
             contentAlignment = Alignment.Center,
         ) {
@@ -398,10 +403,11 @@ private fun AlbumCard(track: Track, onClick: () -> Unit) {
 /** Square gradient playlist card — plays the playlist on tap. */
 @Composable
 private fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
+    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
     Column(
         modifier = Modifier
             .width(132.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(themeCardRadius))
             .clickable(onClick = onClick)
             .padding(4.dp),
     ) {
@@ -409,7 +415,7 @@ private fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(themeCardRadius))
                 .background(Brush.linearGradient(playlist.gradientColors)),
             contentAlignment = Alignment.BottomStart,
         ) {

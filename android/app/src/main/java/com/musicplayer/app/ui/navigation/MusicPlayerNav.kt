@@ -48,20 +48,30 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.musicplayer.app.ui.screens.AboutSettingsScreen
+import com.musicplayer.app.ui.screens.AppearanceSettingsScreen
+import com.musicplayer.app.ui.screens.EqualizerSettingsScreen
 import com.musicplayer.app.ui.screens.HomeScreen
 import com.musicplayer.app.ui.screens.LibraryScreen
+import com.musicplayer.app.ui.screens.LibrarySettingsScreen
+import com.musicplayer.app.ui.screens.PlaybackSettingsScreen
 import com.musicplayer.app.ui.screens.PlayerScreen
 import com.musicplayer.app.ui.screens.QueueScreen
 import com.musicplayer.app.ui.screens.SettingsScreen
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
-/** Route names — home, player, library, queue, settings. */
+/** Route names — home, player, library, queue, settings + settings sub-pages. */
 object Routes {
     const val HOME = "home"
     const val PLAYER = "player"
     const val LIBRARY = "library"
     const val QUEUE = "queue"
     const val SETTINGS = "settings"
+    const val SETTINGS_APPEARANCE = "settings/appearance"
+    const val SETTINGS_LIBRARY = "settings/library"
+    const val SETTINGS_EQUALIZER = "settings/equalizer"
+    const val SETTINGS_PLAYBACK = "settings/playback"
+    const val SETTINGS_ABOUT = "settings/about"
 }
 
 private data class BottomDestination(
@@ -165,6 +175,47 @@ fun MusicPlayerNav(
                     SettingsScreen(
                         viewModel = viewModel,
                         onRequestPermission = onRequestPermission,
+                        onOpenSection = { title ->
+                            val route = when (title) {
+                                "Appearance" -> Routes.SETTINGS_APPEARANCE
+                                "Library" -> Routes.SETTINGS_LIBRARY
+                                "Equalizer" -> Routes.SETTINGS_EQUALIZER
+                                "Playback" -> Routes.SETTINGS_PLAYBACK
+                                "About" -> Routes.SETTINGS_ABOUT
+                                else -> return@SettingsScreen
+                            }
+                            navController.navigate(route)
+                        },
+                    )
+                }
+                composable(Routes.SETTINGS_APPEARANCE) {
+                    AppearanceSettingsScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(Routes.SETTINGS_LIBRARY) {
+                    LibrarySettingsScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(Routes.SETTINGS_EQUALIZER) {
+                    EqualizerSettingsScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(Routes.SETTINGS_PLAYBACK) {
+                    PlaybackSettingsScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable(Routes.SETTINGS_ABOUT) {
+                    AboutSettingsScreen(
+                        viewModel = viewModel,
+                        onBack = { navController.popBackStack() },
                     )
                 }
             }

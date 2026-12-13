@@ -1,5 +1,10 @@
 package com.musicplayer.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,9 +23,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -28,6 +34,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.VolumeDown
+import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,25 +51,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.data.Track
+import com.musicplayer.app.ui.theme.ThemeCoverArt
+import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.ThemeLayout
+import com.musicplayer.app.ui.theme.fontFamily
 import com.musicplayer.app.viewmodel.PlayerViewModel
 import com.musicplayer.app.viewmodel.RepeatMode
 
 /**
- * Full-screen Now Playing — driven entirely by the real
- * [PlayerViewModel.currentTrack] from the scanned library: large gradient
- * cover (track gradientColors; embedded artwork is not part of the current
- * playback contract), track meta, progress slider with time labels, transport
- * controls (shuffle / prev / play-pause / next / repeat), volume slider and
- * a like button wired to [PlayerViewModel.toggleLike].
+ * Full-screen Now Playing, driven by [PlayerViewModel.currentTrack] from the
+ * scanned library. The whole screen is layout-aware: every [ThemeLayout]
+ * renders its own cover art ([ThemeCoverArt]), its own arrangement of the
+ * meta / progress / transport blocks (see [NowPlayingBody]) and its own
+ * volume treatment. The volume slider starts hidden behind a speaker icon —
+ * tap the icon to reveal the slider, tap again to collapse it.
  */
 @Composable
 fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
@@ -74,6 +82,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
     val repeatMode by viewModel.repeat.collectAsState()
     val volume by viewModel.volume.collectAsState()
     val likedIds by viewModel.likedIds.collectAsState()
+    val layout = ThemeManager.currentTheme.layout
 
     Column(
         modifier = Modifier
@@ -82,7 +91,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Header
+        // Header — the Cyber layout swaps the caption for terminal chrome.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -101,13 +110,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = "Now playing",
+                    text = if (layout == ThemeLayout.Cyber) "USR://NOW_PLAYING" else "Now playing",
                     style = MaterialTheme.typography.labelSmall,
+                    fontFamily = layout.fontFamily(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = track?.album ?: "—",
                     style = MaterialTheme.typography.labelLarge,
+                    fontFamily = layout.fontFamily(),
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
@@ -128,8 +139,8 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 Text(
                     text = "Nothing playing yet — pick a track from Home or Library",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
@@ -141,6 +152,7 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 shuffle = shuffle,
                 repeatMode = repeatMode,
                 volume = volume,
+                layout = layout,
                 isLiked = current.id in likedIds,
                 onTogglePlay = viewModel::togglePlayPause,
                 onNext = viewModel::next,
@@ -164,6 +176,7 @@ private fun ColumnScope.NowPlayingBody(
     shuffle: Boolean,
     repeatMode: RepeatMode,
     volume: Float,
+    layout: ThemeLayout,
     isLiked: Boolean,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -174,36 +187,386 @@ private fun ColumnScope.NowPlayingBody(
     onSetVolume: (Float) -> Unit,
     onToggleLike: () -> Unit,
 ) {
-    val accent = MaterialTheme.colorScheme.primary
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    when (layout) {
+        ThemeLayout.Classic,
+        ThemeLayout.Glass,
+        ThemeLayout.Vinyl,
+        ThemeLayout.Cassette,
+        ThemeLayout.Cyber,
+        -> ClassicNowPlayingBody(
+            track, isPlaying, position, duration, shuffle, repeatMode,
+            volume, layout, isLiked, onTogglePlay, onNext, onPrev, onSeek,
+            onToggleShuffle, onCycleRepeat, onSetVolume, onToggleLike,
+        )
 
-    // Large gradient cover — the track's own gradient; when the source file
-    // has embedded artwork (track.hasArtwork) the gradient still frames it.
-    Spacer(Modifier.weight(0.6f))
-    Box(
-        modifier = Modifier
-            .size(200.dp)
-            .shadow(
-                elevation = 24.dp,
-                shape = RoundedCornerShape(24.dp),
-                ambientColor = accent.copy(alpha = 0.5f),
-                spotColor = accent.copy(alpha = 0.6f),
-            )
-            .clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(track.gradientColors)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = track.album,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White.copy(alpha = 0.9f),
-            modifier = Modifier.padding(16.dp),
+        ThemeLayout.Focus -> FocusNowPlayingBody(
+            track, isPlaying, position, duration, shuffle, repeatMode,
+            volume, layout, isLiked, onTogglePlay, onNext, onPrev, onSeek,
+            onToggleShuffle, onCycleRepeat, onSetVolume, onToggleLike,
+        )
+
+        ThemeLayout.Mosaic -> MosaicNowPlayingBody(
+            track, isPlaying, position, duration, shuffle, repeatMode,
+            volume, layout, isLiked, onTogglePlay, onNext, onPrev, onSeek,
+            onToggleShuffle, onCycleRepeat, onSetVolume, onToggleLike,
+        )
+
+        ThemeLayout.Broadcast -> BroadcastNowPlayingBody(
+            track, isPlaying, position, duration, shuffle, repeatMode,
+            volume, layout, isLiked, onTogglePlay, onNext, onPrev, onSeek,
+            onToggleShuffle, onCycleRepeat, onSetVolume, onToggleLike,
         )
     }
+}
+
+/**
+ * Shared vertical stack — used by Classic / Glass / Vinyl / Cassette / Cyber.
+ * The cover is centered; meta, progress and transport sit below it. Each of
+ * those layouts still looks distinct via [ThemeCoverArt] and per-theme fonts
+ * and radii.
+ */
+@Composable
+private fun ColumnScope.ClassicNowPlayingBody(
+    track: Track,
+    isPlaying: Boolean,
+    position: Float,
+    duration: Float,
+    shuffle: Boolean,
+    repeatMode: RepeatMode,
+    volume: Float,
+    layout: ThemeLayout,
+    isLiked: Boolean,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onSetVolume: (Float) -> Unit,
+    onToggleLike: () -> Unit,
+) {
+    Spacer(Modifier.weight(0.6f))
+    ThemeCoverArt(
+        layout = layout,
+        track = track,
+        isPlaying = isPlaying,
+        modifier = Modifier
+            .fillMaxWidth(0.62f)
+            .aspectRatio(1f),
+    )
     Spacer(Modifier.weight(0.6f))
 
-    // Title / artist / like
+    TrackMetaRow(
+        track = track,
+        layout = layout,
+        isLiked = isLiked,
+        onToggleLike = onToggleLike,
+    )
+
+    Spacer(Modifier.height(8.dp))
+
+    ProgressBlock(
+        track = track,
+        position = position,
+        duration = duration,
+        layout = layout,
+        onSeek = onSeek,
+    )
+
+    TransportRow(
+        isPlaying = isPlaying,
+        shuffle = shuffle,
+        repeatMode = repeatMode,
+        layout = layout,
+        onTogglePlay = onTogglePlay,
+        onNext = onNext,
+        onPrev = onPrev,
+        onToggleShuffle = onToggleShuffle,
+        onCycleRepeat = onCycleRepeat,
+    )
+
+    VolumeToggleRow(
+        volume = volume,
+        layout = layout,
+        onSetVolume = onSetVolume,
+    )
+
+    Spacer(Modifier.height(16.dp))
+}
+
+/** Focus — immersive stage: big art on top, docked controls at the bottom. */
+@Composable
+private fun ColumnScope.FocusNowPlayingBody(
+    track: Track,
+    isPlaying: Boolean,
+    position: Float,
+    duration: Float,
+    shuffle: Boolean,
+    repeatMode: RepeatMode,
+    volume: Float,
+    layout: ThemeLayout,
+    isLiked: Boolean,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onSetVolume: (Float) -> Unit,
+    onToggleLike: () -> Unit,
+) {
+    ThemeCoverArt(
+        layout = layout,
+        track = track,
+        isPlaying = isPlaying,
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1f),
+    )
+    Spacer(Modifier.weight(1f))
+
+    TrackMetaRow(
+        track = track,
+        layout = layout,
+        isLiked = isLiked,
+        onToggleLike = onToggleLike,
+    )
+
+    ProgressBlock(
+        track = track,
+        position = position,
+        duration = duration,
+        layout = layout,
+        onSeek = onSeek,
+    )
+
+    TransportRow(
+        isPlaying = isPlaying,
+        shuffle = shuffle,
+        repeatMode = repeatMode,
+        layout = layout,
+        onTogglePlay = onTogglePlay,
+        onNext = onNext,
+        onPrev = onPrev,
+        onToggleShuffle = onToggleShuffle,
+        onCycleRepeat = onCycleRepeat,
+    )
+
+    VolumeToggleRow(
+        volume = volume,
+        layout = layout,
+        onSetVolume = onSetVolume,
+    )
+
+    Spacer(Modifier.height(16.dp))
+}
+
+/** Mosaic — bento arrangement: art and meta side-by-side. */
+@Composable
+private fun ColumnScope.MosaicNowPlayingBody(
+    track: Track,
+    isPlaying: Boolean,
+    position: Float,
+    duration: Float,
+    shuffle: Boolean,
+    repeatMode: RepeatMode,
+    volume: Float,
+    layout: ThemeLayout,
+    isLiked: Boolean,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onSetVolume: (Float) -> Unit,
+    onToggleLike: () -> Unit,
+) {
+    Spacer(Modifier.weight(0.5f))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.6f),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1.1f)
+                .aspectRatio(1f)
+                .align(Alignment.Top),
+        ) {
+            ThemeCoverArt(
+                layout = layout,
+                track = track,
+                isPlaying = isPlaying,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(0.9f)
+                .fillMaxWidth()
+                .align(Alignment.Top),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LikeButton(
+                isLiked = isLiked,
+                onToggleLike = onToggleLike,
+                alignStart = true,
+            )
+        }
+    }
+    Spacer(Modifier.weight(0.5f))
+
+    ProgressBlock(
+        track = track,
+        position = position,
+        duration = duration,
+        layout = layout,
+        onSeek = onSeek,
+    )
+
+    TransportRow(
+        isPlaying = isPlaying,
+        shuffle = shuffle,
+        repeatMode = repeatMode,
+        layout = layout,
+        onTogglePlay = onTogglePlay,
+        onNext = onNext,
+        onPrev = onPrev,
+        onToggleShuffle = onToggleShuffle,
+        onCycleRepeat = onCycleRepeat,
+    )
+
+    VolumeToggleRow(
+        volume = volume,
+        layout = layout,
+        onSetVolume = onSetVolume,
+    )
+
+    Spacer(Modifier.height(16.dp))
+}
+
+/** Broadcast — console deck: meta right, controls centered. */
+@Composable
+private fun ColumnScope.BroadcastNowPlayingBody(
+    track: Track,
+    isPlaying: Boolean,
+    position: Float,
+    duration: Float,
+    shuffle: Boolean,
+    repeatMode: RepeatMode,
+    volume: Float,
+    layout: ThemeLayout,
+    isLiked: Boolean,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onSetVolume: (Float) -> Unit,
+    onToggleLike: () -> Unit,
+) {
+    Spacer(Modifier.weight(0.5f))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(modifier = Modifier.weight(1.2f)) {
+            ThemeCoverArt(
+                layout = layout,
+                track = track,
+                isPlaying = isPlaying,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(0.8f)
+                .align(Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = track.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            LikeButton(
+                isLiked = isLiked,
+                onToggleLike = onToggleLike,
+                alignStart = true,
+            )
+        }
+    }
+    Spacer(Modifier.weight(0.5f))
+
+    ProgressBlock(
+        track = track,
+        position = position,
+        duration = duration,
+        layout = layout,
+        onSeek = onSeek,
+    )
+
+    TransportRow(
+        isPlaying = isPlaying,
+        shuffle = shuffle,
+        repeatMode = repeatMode,
+        layout = layout,
+        onTogglePlay = onTogglePlay,
+        onNext = onNext,
+        onPrev = onPrev,
+        onToggleShuffle = onToggleShuffle,
+        onCycleRepeat = onCycleRepeat,
+    )
+
+    VolumeToggleRow(
+        volume = volume,
+        layout = layout,
+        onSetVolume = onSetVolume,
+    )
+
+    Spacer(Modifier.height(16.dp))
+}
+
+// ------------------------------------------------------------- blocks
+
+/** Title / artist / like — one row for compact layouts. */
+@Composable
+private fun TrackMetaRow(
+    track: Track,
+    layout: ThemeLayout,
+    isLiked: Boolean,
+    onToggleLike: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -212,6 +575,7 @@ private fun ColumnScope.NowPlayingBody(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleLarge,
+                fontFamily = layout.fontFamily(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -220,11 +584,22 @@ private fun ColumnScope.NowPlayingBody(
             Text(
                 text = track.artist,
                 style = MaterialTheme.typography.bodyMedium,
+                fontFamily = layout.fontFamily(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        LikeButton(isLiked = isLiked, onToggleLike = onToggleLike, alignStart = false)
+    }
+}
+
+/** Like button — inline end for rows, start-aligned inside columns. */
+@Composable
+private fun LikeButton(isLiked: Boolean, onToggleLike: () -> Unit, alignStart: Boolean) {
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(modifier = if (alignStart) Modifier else Modifier) {
         IconButton(onClick = onToggleLike) {
             Icon(
                 imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -233,10 +608,18 @@ private fun ColumnScope.NowPlayingBody(
             )
         }
     }
+}
 
-    Spacer(Modifier.height(8.dp))
-
-    // Progress slider + time labels
+/** Progress slider + elapsed/total time labels. */
+@Composable
+private fun ProgressBlock(
+    track: Track,
+    position: Float,
+    duration: Float,
+    layout: ThemeLayout,
+    onSeek: (Float) -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
     val totalDuration = if (duration > 0f) duration else track.durationSecs.toFloat()
     var scrubPosition by remember(track.id) { mutableStateOf<Float?>(null) }
     val sliderValue = (scrubPosition ?: position).coerceIn(0f, totalDuration.coerceAtLeast(1f))
@@ -261,16 +644,31 @@ private fun ColumnScope.NowPlayingBody(
         Text(
             text = formatSeconds(sliderValue),
             style = MaterialTheme.typography.labelSmall,
+            fontFamily = layout.fontFamily(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = formatSeconds(totalDuration),
             style = MaterialTheme.typography.labelSmall,
+            fontFamily = layout.fontFamily(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
 
-    // Transport controls: shuffle · prev · play/pause · next · repeat
+/** Transport controls: shuffle · prev · play/pause · next · repeat. */
+@Composable
+private fun TransportRow(
+    isPlaying: Boolean,
+    shuffle: Boolean,
+    repeatMode: RepeatMode,
+    layout: ThemeLayout,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -295,7 +693,11 @@ private fun ColumnScope.NowPlayingBody(
         Box(
             modifier = Modifier
                 .size(72.dp)
-                .clip(CircleShape)
+                .clip(
+                    if (layout == ThemeLayout.Cyber) RoundedCornerShape(2.dp)
+                    else if (layout == ThemeLayout.Cassette) RoundedCornerShape(10.dp)
+                    else CircleShape,
+                )
                 .background(MaterialTheme.colorScheme.primary)
                 .clickable(onClick = onTogglePlay),
             contentAlignment = Alignment.Center,
@@ -322,39 +724,61 @@ private fun ColumnScope.NowPlayingBody(
             onClick = onCycleRepeat,
         )
     }
+}
 
-    // Volume
-    Row(
+/**
+ * Volume control, collapsed behind the speaker icon by default: tap the icon
+ * to expand the slider underneath, tap again to collapse. The icon reflects
+ * the current level (off / down / up).
+ */
+@Composable
+private fun VolumeToggleRow(
+    volume: Float,
+    layout: ThemeLayout,
+    onSetVolume: (Float) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val accent = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = Icons.Filled.VolumeDown,
-            contentDescription = null,
-            tint = muted,
-            modifier = Modifier.size(20.dp),
-        )
-        Slider(
-            value = volume,
-            onValueChange = onSetVolume,
-            valueRange = 0f..1f,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp),
-            colors = SliderDefaults.colors(
-                activeTrackColor = accent,
-                thumbColor = accent,
-            ),
-        )
-        Icon(
-            imageVector = Icons.Filled.VolumeUp,
-            contentDescription = null,
-            tint = muted,
-            modifier = Modifier.size(20.dp),
-        )
+        IconButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                imageVector = when {
+                    volume <= 0.02f -> Icons.Filled.VolumeOff
+                    volume < 0.5f -> Icons.Filled.VolumeDown
+                    else -> Icons.Filled.VolumeUp
+                },
+                contentDescription = if (expanded) "Hide volume" else "Show volume",
+                tint = if (expanded) accent else muted,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Slider(
+                value = volume,
+                onValueChange = onSetVolume,
+                valueRange = 0f..1f,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+                colors = SliderDefaults.colors(
+                    activeTrackColor = accent,
+                    thumbColor = accent,
+                ),
+            )
+        }
     }
-
-    Spacer(Modifier.height(16.dp))
 }
 
 /** Small toggle icon that tints with the accent when active. */
