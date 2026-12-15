@@ -68,7 +68,7 @@ class KeepAliveNotificationProvider private constructor(
                 // play/pause instead of killing the player.
                 deleteIntent = actionFactory.createMediaActionPendingIntent(
                     mediaSession,
-                    Player.COMMAND_PLAY_PAUSE,
+                    Player.COMMAND_PLAY_PAUSE.toLong(),
                 )
                 // Block dismissal mid-song (system rejects swipes while
                 // FLAG_ONGOING_EVENT is set).
