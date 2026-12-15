@@ -63,9 +63,12 @@ class KeepAliveNotificationProvider private constructor(
         val rebuilt = base.notification
             .apply {
                 // Swipe while playing → pause (resumable), never stop.
+                // Command code 1 maps to KEYCODE_MEDIA_PLAY_PAUSE in
+                // Media3's DefaultActionFactory.toKeyCode — a swipe toggles
+                // play/pause instead of killing the player.
                 deleteIntent = actionFactory.createMediaActionPendingIntent(
                     mediaSession,
-                    Player.COMMAND_PAUSE,
+                    Player.COMMAND_PLAY_PAUSE,
                 )
                 // Block dismissal mid-song (system rejects swipes while
                 // FLAG_ONGOING_EVENT is set).
@@ -91,7 +94,7 @@ class KeepAliveNotificationProvider private constructor(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    context.getString(com.musicplayer.app.R.string.playback_channel_name),
+                    context.getString(com.musicplayer.app.R.string.notification_channel_name),
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
                     description = "Media playback controls"

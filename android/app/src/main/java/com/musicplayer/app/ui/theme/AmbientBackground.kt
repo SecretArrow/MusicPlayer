@@ -150,7 +150,7 @@ internal object NoPainter : AmbientPainter {
 }
 
 /** Preallocated particle state; seeded deterministically, never reallocated. */
-internal class ParticleField(val count: Int, seed: Long) {
+internal class ParticleField(val count: Int, private val seed: Long) {
     var x = FloatArray(count)
     var y = FloatArray(count)
     var phase = FloatArray(count)
