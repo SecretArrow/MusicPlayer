@@ -1,6 +1,7 @@
 package com.musicplayer.app.media
 
 import android.app.PendingIntent
+import androidx.annotation.OptIn
 import android.content.Intent
 import android.util.Log
 import androidx.media3.common.AudioAttributes
@@ -8,6 +9,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -37,6 +39,7 @@ import kotlinx.coroutines.launch
  * `.value` is non-blocking (same process as the loader/ViewModel), so it is
  * safe to call directly inside the library-session callbacks.
  */
+@OptIn(UnstableApi::class)
 class MusicPlayerMediaService : MediaLibraryService() {
 
     private var player: ExoPlayer? = null
@@ -56,6 +59,13 @@ class MusicPlayerMediaService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Keep-alive notification: swiping the media notification must pause
+        // (resumable), not run Player.stop() → STATE_IDLE like Media3's stock
+        // delete intent does. Must be set before the session is created and
+        // before onCreate returns.
+        setMediaNotificationProvider(KeepAliveNotificationProvider.create(this))
+
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -109,15 +119,18 @@ class MusicPlayerMediaService : MediaLibraryService() {
         // session when a track nears its end (only when the user preference
         // is on). On swap the session + EQ re-bind to the new player.
         crossfade = CrossfadeEngine(this) { newPlayer ->
-            // Re-bind the session to the swapped player. The old session is
-            // released first — Media3 supports re-setting the player via a
-            // new builder only after the old session is gone.
+            // Re-bind the session to the swapped player via setPlayer — NOT
+            // session.release() + rebuild. Releasing a MediaSession
+            // disconnects every connected controller (including the app's
+            // MediaController in PlayerViewModel), which used to freeze all
+            // UI controls after the first crossfade. setPlayer keeps the
+            // same session/notification identity and just swaps the
+            // underlying Player the session dispatches to.
             realEq?.release()
             realEq = null
-            session?.release()
-            session = buildSession(newPlayer)
+            session?.setPlayer(newPlayer)
             player = newPlayer
-            // Re-attach the platform equalizer to the new player's session.
+            // Re-attach the platform equalizer to the new player.
             val eq = RealEqEffect()
             if (eq.attach(newPlayer)) {
                 realEq = eq
@@ -218,10 +231,14 @@ class MusicPlayerMediaService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        player?.let { p ->
-            if (!p.playWhenReady || p.mediaItemCount == 0) {
-                stopSelf()
-            }
+        // Hardened: also treat STATE_IDLE as "not playing" so an idle zombie
+        // service (e.g. after any stop) is stopped when the task is removed;
+        // previously a loaded-but-idle queue kept the service alive forever.
+        val p = player
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0 ||
+            p.playbackState == Player.STATE_IDLE
+        ) {
+            stopSelf()
         }
     }
 

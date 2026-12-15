@@ -71,9 +71,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.BuildConfig
 import com.musicplayer.app.data.EqPresets
+import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.ui.theme.BuiltInThemes
 import com.musicplayer.app.ui.theme.PlayerTheme
 import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.ambientStyleByKey
 import com.musicplayer.app.ui.theme.cardCornerRadius
 import com.musicplayer.app.ui.theme.coverShape
 import com.musicplayer.app.viewmodel.PlayerViewModel
@@ -245,6 +247,8 @@ private fun SettingsSubScreen(
 @Composable
 fun AppearanceSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     val selectedTheme = ThemeManager.currentTheme
+    val ambient by viewModel.ambientStyle.collectAsState()
+    val ambientStyle = ambientStyleByKey(ambient)
     SettingsSubScreen(title = "Appearance", onBack = onBack) {
         Text(
             text = "Each theme restyles the whole player — colors, cover shapes and the Now Playing layout.",
@@ -269,6 +273,28 @@ fun AppearanceSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Animated background",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Optional animated art behind every screen — flowing particles, " +
+                "aurora, starfield and more. Off saves battery.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingDropdown(
+            options = AmbientStyle.entries,
+            selected = ambientStyle,
+            label = { it.label },
+            onSelect = { viewModel.setAmbientStyle(it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

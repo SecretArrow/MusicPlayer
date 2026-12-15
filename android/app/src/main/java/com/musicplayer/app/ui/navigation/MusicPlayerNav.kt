@@ -58,6 +58,8 @@ import com.musicplayer.app.ui.screens.PlaybackSettingsScreen
 import com.musicplayer.app.ui.screens.PlayerScreen
 import com.musicplayer.app.ui.screens.QueueScreen
 import com.musicplayer.app.ui.screens.SettingsScreen
+import com.musicplayer.app.ui.theme.AmbientManager
+import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /** Route names — home, player, library, queue, settings + settings sub-pages. */
@@ -109,8 +111,14 @@ fun MusicPlayerNav(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
+    // While the ambient background runs, the scaffold (and the nav bar)
+    // turn translucent so the animated art shows through from the root layer
+    // beneath everything.
+    val ambientOn = AmbientManager.current != AmbientStyle.OFF
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (ambientOn) Color.Transparent
+        else MaterialTheme.colorScheme.background,
         bottomBar = {
             Column {
                 if (currentRoute != Routes.PLAYER) {
@@ -120,7 +128,11 @@ fun MusicPlayerNav(
                     )
                 }
                 NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = if (ambientOn) {
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     bottomDestinations.forEach { destination ->

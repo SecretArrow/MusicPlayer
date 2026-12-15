@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,6 +59,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.theme.ThemeCoverArt
+import com.musicplayer.app.ui.theme.AmbientManager
+import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.ThemeLayout
 import com.musicplayer.app.ui.theme.fontFamily
@@ -84,10 +87,17 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
     val likedIds by viewModel.likedIds.collectAsState()
     val layout = ThemeManager.currentTheme.layout
 
+    // While the ambient background runs, the screen lets the animated art
+    // through instead of painting an opaque theme background.
+    val ambientOn = AmbientManager.current != AmbientStyle.OFF
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .background(
+                if (ambientOn) Color.Transparent
+                else MaterialTheme.colorScheme.background,
+            )
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,18 +36,27 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.musicplayer.app.ui.navigation.MusicPlayerNav
+import com.musicplayer.app.ui.theme.AmbientBackground
+import com.musicplayer.app.ui.theme.AmbientManager
+import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /**
- * Audio-read permission to request: granular media permission on
- * Android 13+ (API 33), legacy broad storage below.
+ * Permissions requested in one shot: audio-read (granular media permission on
+ * Android 13+ / legacy broad storage below) plus POST_NOTIFICATIONS on 13+ so
+ * the media notification (playback controls) is actually visible — without it
+ * the foreground session runs but the user cannot see or use the controls.
  */
 private val audioPermissions: Array<String> =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        arrayOf(Manifest.permission.READ_MEDIA_AUDIO)
+        arrayOf(
+            Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.POST_NOTIFICATIONS,
+        )
     } else {
         arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
     }
@@ -95,30 +105,41 @@ fun MusicPlayerApp(viewModel: PlayerViewModel = viewModel()) {
     }
 
     ThemeManager.applyTheme(theme) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                if (permissionNeeded) {
-                    PermissionRequestCard(
-                        onRequest = { permissionLauncher.launch(audioPermissions) },
-                        onOpenSettings = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                        Uri.fromParts("package", context.packageName, null),
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                )
-                            }
-                        },
+        // Ambient animated background (optional, off by default): sits behind
+        // every screen; the surfaces above turn translucent while it is on so
+        // the art shows through. Reading AmbientManager.current here
+        // subscribes this composition to style changes.
+        val ambient = AmbientManager.current
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (ambient != AmbientStyle.OFF) {
+                AmbientBackground(modifier = Modifier.fillMaxSize())
+            }
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = if (ambient != AmbientStyle.OFF) Color.Transparent
+                else MaterialTheme.colorScheme.background,
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (permissionNeeded) {
+                        PermissionRequestCard(
+                            onRequest = { permissionLauncher.launch(audioPermissions) },
+                            onOpenSettings = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.fromParts("package", context.packageName, null),
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                    MusicPlayerNav(
+                        viewModel = viewModel,
+                        onRequestPermission = { permissionLauncher.launch(audioPermissions) },
                     )
                 }
-                MusicPlayerNav(
-                    viewModel = viewModel,
-                    onRequestPermission = { permissionLauncher.launch(audioPermissions) },
-                )
             }
         }
     }

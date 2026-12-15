@@ -37,7 +37,10 @@ import com.musicplayer.app.media.MusicPlayerMediaService
 import com.musicplayer.app.media.NativeEngine
 import com.musicplayer.app.media.NativeEqMapper
 import com.musicplayer.app.media.SharedLibraryState
+import com.musicplayer.app.ui.theme.AmbientManager
+import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.ambientStyleByKey
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,6 +104,7 @@ private data class PlaybackPrefs(
     val playbackSpeed: Float = 1f,
     val crossfade: Boolean = false,
     val audioQuality: String = "high",
+    val ambientStyle: String = "OFF",
 )
 
 private val Context.playbackPrefs by preferencesDataStore(name = "player_playback_prefs")
@@ -110,6 +114,7 @@ private object PlaybackPrefsStore {
     private val KEY_SPEED = floatPreferencesKey("playback_speed")
     private val KEY_CROSSFADE = booleanPreferencesKey("crossfade_enabled")
     private val KEY_QUALITY = stringPreferencesKey("audio_quality")
+    private val KEY_AMBIENT = stringPreferencesKey("ambient_style")
 
     suspend fun read(context: Context): PlaybackPrefs {
         val prefs = context.playbackPrefs.data.first()
@@ -118,6 +123,7 @@ private object PlaybackPrefsStore {
             playbackSpeed = (prefs[KEY_SPEED] ?: 1f).coerceIn(0.5f, 2f),
             crossfade = prefs[KEY_CROSSFADE] ?: false,
             audioQuality = prefs[KEY_QUALITY] ?: "high",
+            ambientStyle = prefs[KEY_AMBIENT] ?: "OFF",
         )
     }
 
@@ -135,6 +141,10 @@ private object PlaybackPrefsStore {
 
     suspend fun saveAudioQuality(context: Context, quality: String) {
         context.playbackPrefs.edit { it[KEY_QUALITY] = quality }
+    }
+
+    suspend fun saveAmbientStyle(context: Context, style: String) {
+        context.playbackPrefs.edit { it[KEY_AMBIENT] = style }
     }
 }
 
@@ -197,6 +207,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _audioQuality = MutableStateFlow(QUALITY_HIGH)
     val audioQuality: StateFlow<String> = _audioQuality.asStateFlow()
 
+    /** Ambient background style key (see AmbientManager); OFF = disabled. */
+    private val _ambientStyle = MutableStateFlow(AmbientStyle.OFF.name)
+    val ambientStyle: StateFlow<String> = _ambientStyle.asStateFlow()
+
     private val _likedIds = MutableStateFlow<Set<String>>(emptySet())
     val likedIds: StateFlow<Set<String>> = _likedIds.asStateFlow()
 
@@ -245,7 +259,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var pendingStartPositionMs: Long = 0L
     private var scanJob: Job? = null
 
-    private val controllerListener = object : Player.Listener {
+    private val controllerListener = object : MediaController.Listener,
+        Player.Listener {
+        override fun onDisconnected(controller: MediaController) {
+            // The service died (system kill, or the session was torn down).
+            // Drop the stale controller and rebind: previously
+            // _controllerConnected stayed true forever and every transport
+            // control silently no-oped on the dead controller.
+            Log.w(TAG, "MediaController disconnected — rebinding to the media service")
+            _controllerConnected.value = false
+            if (mediaController === controller) {
+                mediaController = null
+                viewModelScope.launch { reconnectController() }
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _isPlaying.value = isPlaying
         }
@@ -351,6 +379,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Rebuilds the controller after a service death. The controller's
+     * [MediaController.Listener.onDisconnected] fires, the stale instance is
+     * dropped and this re-creates the session token: the service restarts on
+     * demand (it is a started foreground service while playing), the queue
+     * is re-synced from the ViewModel's local state and playback can resume.
+     */
+    private fun reconnectController() {
+        if (mediaController != null) return
+        connectController()
+    }
+
     private fun syncQueueToController(startPositionMs: Long = 0L) {
         val controller = mediaController ?: return
         val state = _queue.value
@@ -411,7 +451,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePlayPause() {
         val controller = mediaController ?: return
-        if (controller.isPlaying) controller.pause() else controller.play()
+        if (controller.isPlaying) {
+            controller.pause()
+        } else {
+            // After a stop (e.g. a dismissed notification in older Media3
+            // semantics) the player sits in STATE_IDLE and play() alone
+            // cannot revive it — prepare() transitions out of IDLE first.
+            if (controller.playbackState == Player.STATE_IDLE &&
+                controller.mediaItemCount > 0
+            ) {
+                controller.prepare()
+            }
+            controller.play()
+        }
     }
 
     fun next() {
@@ -469,6 +521,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val controller = mediaController
         if (controller != null) {
             controller.seekTo(clamped, 0L)
+            if (controller.playbackState == Player.STATE_IDLE && controller.mediaItemCount > 0) {
+                controller.prepare()
+            }
             if (restart || !controller.isPlaying) controller.play()
         }
     }
@@ -544,6 +599,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (quality !in QUALITIES) return
         _audioQuality.value = quality
         viewModelScope.launch { PlaybackPrefsStore.saveAudioQuality(appContext, quality) }
+    }
+
+    /**
+     * Switches the ambient background style (OFF disables it). Applies to
+     * [AmbientManager] immediately — same pattern as [selectTheme] — and
+     * persists the key so the choice survives restarts.
+     */
+    fun setAmbientStyle(style: AmbientStyle) {
+        _ambientStyle.value = style.name
+        AmbientManager.set(style)
+        viewModelScope.launch { PlaybackPrefsStore.saveAmbientStyle(appContext, style.name) }
     }
 
     // ---------------------------------------------------------- equalizer
@@ -1069,6 +1135,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _playbackSpeed.value = prefs.playbackSpeed
         _crossfade.value = prefs.crossfade
         _audioQuality.value = prefs.audioQuality
+        _ambientStyle.value = prefs.ambientStyle
+        AmbientManager.set(ambientStyleByKey(prefs.ambientStyle))
 
         // Push the restored EQ + volume + crossfade: EqBus feeds the
         // service's RealEqEffect, CrossfadeBus the service's CrossfadeEngine,
