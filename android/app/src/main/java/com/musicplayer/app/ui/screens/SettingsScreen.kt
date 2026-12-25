@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
@@ -118,7 +119,6 @@ private val settingsEntries = listOf(
 @Composable
 fun SettingsScreen(
     viewModel: PlayerViewModel,
-    onRequestPermission: () -> Unit = {},
     onOpenSection: (String) -> Unit = {},
 ) {
     Column(
@@ -304,6 +304,7 @@ fun LibrarySettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val library by viewModel.library.collectAsState()
     val scanProgress by viewModel.scanProgress.collectAsState()
+    val importFolders by viewModel.importFolders.collectAsState()
 
     val importFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
@@ -336,16 +337,16 @@ fun LibrarySettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = scanProgress ?: "Scanned from your device plus imported files",
+                    text = scanProgress ?: "Imported sources only — the device is never scanned",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary.takeIf { scanProgress != null }
                         ?: MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = { viewModel.scanDeviceMusic() }) {
+            IconButton(onClick = { viewModel.rescanImported() }) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Rescan device for music",
+                    contentDescription = "Refresh imported folders and files",
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -368,6 +369,58 @@ fun LibrarySettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 )
                 Spacer(Modifier.width(6.dp))
                 Text("Import files")
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "Privacy: only your imported folders and files appear in " +
+                "the library — nothing else on this device is ever scanned.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Imported folders",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        if (importFolders.isEmpty()) {
+            Text(
+                text = "No folders imported yet.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            importFolders.forEach { folder ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = folder.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    IconButton(onClick = { viewModel.removeImportFolder(folder.uriKey) }) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "Remove folder from library",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
             }
         }
     }

@@ -102,7 +102,6 @@ private fun moved(list: List<String>, from: Int, to: Int): List<String> {
 @Composable
 fun LibraryScreen(
     viewModel: PlayerViewModel,
-    onRequestPermission: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -169,10 +168,10 @@ fun LibraryScreen(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { viewModel.scanDeviceMusic() }) {
+            IconButton(onClick = { viewModel.rescanImported() }) {
                 Icon(
                     imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Scan device for music",
+                    contentDescription = "Refresh imported folders and files",
                     tint = MaterialTheme.colorScheme.onBackground,
                 )
             }
@@ -216,7 +215,12 @@ fun LibraryScreen(
         }
 
         when (selectedTab) {
-            0 -> TracksTab(viewModel, library, onRequestPermission)
+            0 -> TracksTab(
+                viewModel = viewModel,
+                library = library,
+                onImportFolder = { importFolderLauncher.launch(null) },
+                onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
+            )
             1 -> AlbumsTab(viewModel, albums)
             2 -> ArtistsTab(viewModel, artists)
             3 -> GenresTab(viewModel, genres)
@@ -237,7 +241,8 @@ fun LibraryScreen(
 private fun TracksTab(
     viewModel: PlayerViewModel,
     library: List<Track>,
-    onRequestPermission: () -> Unit,
+    onImportFolder: () -> Unit,
+    onImportFiles: () -> Unit,
 ) {
     val currentTrackId by viewModel.currentTrackId.collectAsState()
     val likedIds by viewModel.likedIds.collectAsState()
@@ -249,8 +254,8 @@ private fun TracksTab(
 
     if (library.isEmpty()) {
         EmptyTabState(
-            onRequestPermission = onRequestPermission,
-            onScanDevice = { viewModel.scanDeviceMusic() },
+            onImportFolder = { importFolderLauncher.launch(null) },
+            onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
         )
         return
     }
@@ -432,8 +437,8 @@ private fun AddToPlaylistDialog(
 /** Shown inside a tab when the library has no tracks yet. */
 @Composable
 private fun EmptyTabState(
-    onRequestPermission: () -> Unit,
-    onScanDevice: () -> Unit,
+    onImportFolder: () -> Unit,
+    onImportFiles: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -449,13 +454,14 @@ private fun EmptyTabState(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
-            text = "Scan your device or import audio files to fill this tab.",
+            text = "Your library only contains what you import — folders or " +
+                "files you add yourself. Nothing on this device is scanned.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton(onClick = onScanDevice) { Text("Scan device") }
-            TextButton(onClick = onRequestPermission) { Text("Grant access") }
+            TextButton(onClick = onImportFolder) { Text("Add folder") }
+            TextButton(onClick = onImportFiles) { Text("Add files") }
         }
     }
 }

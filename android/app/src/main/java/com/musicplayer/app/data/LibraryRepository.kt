@@ -1,8 +1,6 @@
 package com.musicplayer.app.data
 
-import android.content.ContentUris
 import android.content.Context
-import android.provider.MediaStore
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -16,27 +14,22 @@ import org.json.JSONArray
 private val Context.libraryStore by preferencesDataStore(name = "library_prefs")
 
 /**
- * Real on-device library backed by MediaStore (source of truth for on-disk
- * audio) and DataStore Preferences (persisted user library).
+ * Privacy-first user library: the ONLY source of tracks is the user's own
+ * SAF imports (folders chosen with ACTION_OPEN_DOCUMENT_TREE and individual
+ * audio documents). Nothing is ever scanned from the device — MediaStore is
+ * deliberately not queried, so audio the user never added can never appear
+ * in (or be played from) the library.
  *
- * minSdk is 24, so only MediaStore columns available since API 24 are used
- * (`_ID`, `TITLE`, `ARTIST`, `ALBUM`, `YEAR`, `DURATION`, `TRACK`,
- * `DATE_ADDED`, `IS_MUSIC`); the unstable `GENRE` column is deliberately not
- * queried — genre is resolved from per-file metadata later and falls back
- * to `"Music"` until then.
- *
- * Serialization is hand-written JSON (no kotlinx-serialization dependency);
- * parsing uses the platform `org.json` classes that Persistence.kt already
- * relies on.
+ * Three persisted stores live in the `library_prefs` DataStore:
+ *  - the imported track list (JSON, hand-written like Persistence.kt);
+ *  - the whitelist of imported folder tree URIs;
+ *  - the whitelist of imported single-file document URIs.
+ * The URI whitelists let PlayerViewModel re-walk exactly these sources on
+ * launch (and on rescan) so the library mirrors the user's own folders.
  */
 class LibraryRepository(private val context: Context) {
 
     private val appContext: Context get() = context.applicationContext
-
-    /** Single read permission is assumed to be granted by the caller. */
-    suspend fun loadDeviceMusic(): List<Track> = withContext(Dispatchers.IO) {
-        queryDeviceMusic()
-    }
 
     /**
      * Observable stream of the persisted library — emits a fresh list on
@@ -75,8 +68,34 @@ class LibraryRepository(private val context: Context) {
         }
     }
 
+    // ---- Import-source whitelist -----------------------------------------
+
+    /** Persisted folder tree URIs (the user's imported folders). */
+    suspend fun readImportFolders(): List<String> =
+        appContext.libraryStore.data.first()[KEY_IMPORT_FOLDERS]?.let(::parseStringList)
+            ?: emptyList()
+
+    suspend fun saveImportFolders(uris: List<String>) {
+        appContext.libraryStore.edit { prefs ->
+            prefs[KEY_IMPORT_FOLDERS] = writeStringList(uris)
+        }
+    }
+
+    /** Persisted single-file document URIs (the user's imported files). */
+    suspend fun readImportFiles(): List<String> =
+        appContext.libraryStore.data.first()[KEY_IMPORT_FILES]?.let(::parseStringList)
+            ?: emptyList()
+
+    suspend fun saveImportFiles(uris: List<String>) {
+        appContext.libraryStore.edit { prefs ->
+            prefs[KEY_IMPORT_FILES] = writeStringList(uris)
+        }
+    }
+
     companion object {
         private val KEY_LIBRARY_TRACKS = stringPreferencesKey("library_tracks_v1")
+        private val KEY_IMPORT_FOLDERS = stringPreferencesKey("import_folders_v1")
+        private val KEY_IMPORT_FILES = stringPreferencesKey("import_files_v1")
 
         @Volatile
         private var instance: LibraryRepository? = null
@@ -86,78 +105,7 @@ class LibraryRepository(private val context: Context) {
                 instance ?: LibraryRepository(context.applicationContext).also { instance = it }
             }
     }
-
-    // ---- MediaStore query -------------------------------------------------
-
-    private fun queryDeviceMusic(): List<Track> {
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.YEAR,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.TRACK,
-            MediaStore.Audio.Media.DATE_ADDED,
-            MediaStore.Audio.Media.SIZE,
-        )
-
-        val tracks = mutableListOf<Track>()
-        runCatching {
-            appContext.contentResolver.query(
-                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-                projection,
-                "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-                null,
-                MediaStore.Audio.Media.DEFAULT_SORT_ORDER,
-            )
-        }.getOrNull()?.use { cursor ->
-            while (cursor.moveToNext()) {
-                tracks += mediaStoreTrack(cursor)
-            }
-        }
-        return tracks
-    }
-
-    private fun mediaStoreTrack(cursor: android.database.Cursor): Track {
-        val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID))
-        val title = clean(cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)))
-        val artist = clean(cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)))
-        val album = clean(cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)))
-        val year = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR))
-        val durationMs = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION))
-        val trackNumber = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK))
-        val addedAtSecs = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED))
-        val sizeBytes = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE))
-
-        val uri = ContentUris.withAppendedId(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id
-        ).toString()
-
-        return Track(
-            id = id.toString(),
-            title = title,
-            // MediaStore reports "<unknown>" sentinels; map them to honest labels.
-            artist = artist.ifBlank { TrackDefaults.UNKNOWN_ARTIST },
-            album = album.ifBlank { TrackDefaults.UNKNOWN_ALBUM },
-            // Genre column is unstable across OEMs — filled from per-file
-            // metadata later; "Music" until then.
-            genre = "Music",
-            year = if (year > 0) year else TrackDefaults.UNKNOWN_YEAR,
-            durationSecs = (durationMs / 1000L).toInt(),
-            uri = uri,
-            trackNumber = trackNumber,
-            addedAtSecs = addedAtSecs,
-            sizeInBytes = sizeBytes.takeIf { it > 0 },
-        )
-    }
-
-    private fun clean(value: String?): String = value?.trim()?.takeIf {
-        it.isNotEmpty() && it != UNKNOWN_MEDIASTORE_SENTINEL
-    } ?: ""
 }
-
-private const val UNKNOWN_MEDIASTORE_SENTINEL = "<unknown>"
 
 // ---- Hand-written JSON ---------------------------------------------------
 
@@ -253,3 +201,16 @@ private fun parseCover(array: JSONArray?): List<Pair<String, String>> {
     }
     return cover.ifEmpty { TrackDefaults.FALLBACK_GRADIENT }
 }
+
+// ---- URI list (de)serialization ------------------------------------------
+
+/** JSON string array -> List<String>. */
+private fun parseStringList(json: String): List<String> =
+    runCatching {
+        val array = JSONArray(json)
+        (0 until array.length()).mapNotNull { idx -> array.optString(idx).takeIf { it.isNotEmpty() } }
+    }.getOrDefault(emptyList())
+
+/** List<String> -> JSON string array. */
+private fun writeStringList(values: List<String>): String =
+    JSONArray().apply { values.forEach { put(it) } }.toString()

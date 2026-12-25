@@ -26,7 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +64,6 @@ import java.util.Calendar
 fun HomeScreen(
     viewModel: PlayerViewModel,
     onOpenPlayer: () -> Unit,
-    onRequestPermission: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val library by viewModel.library.collectAsState()
@@ -73,7 +72,6 @@ fun HomeScreen(
     val currentTrackId by viewModel.currentTrackId.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val likedIds by viewModel.likedIds.collectAsState()
-    val permissionNeeded by viewModel.permissionNeeded.collectAsState()
     val scanProgress by viewModel.scanProgress.collectAsState()
 
     val libraryIds = remember(library) { library.map { it.id } }
@@ -99,6 +97,11 @@ fun HomeScreen(
             }
             viewModel.importFromFolder(uri)
         }
+    }
+    val importFilesLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) viewModel.importFiles(uris)
     }
 
     LazyColumn(
@@ -134,17 +137,15 @@ fun HomeScreen(
             }
         }
 
-        // Permission still missing — nothing can be scanned yet.
-        if (permissionNeeded && library.isEmpty()) {
-            item { PermissionHintCard(onRequestPermission) }
-        }
-
-        // Empty library — real empty state with scan / import actions.
-        if (!permissionNeeded && library.isEmpty()) {
+        // Empty library — privacy model: only user-imported sources exist,
+        // so guide the user to add a folder or files.
+        if (library.isEmpty()) {
             item {
                 EmptyLibraryCard(
-                    onScanDevice = { viewModel.scanDeviceMusic() },
                     onImportFolder = { importFolderLauncher.launch(null) },
+                    onImportFiles = {
+                        importFilesLauncher.launch(arrayOf("audio/*"))
+                    },
                 )
             }
         }
@@ -253,50 +254,14 @@ private fun greeting(): String {
     }
 }
 
-/** Shown when the audio-read permission is missing: offers the request flow. */
-@Composable
-private fun PermissionHintCard(onRequestPermission: () -> Unit) {
-    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(themeCardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Filled.MusicNote,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Music access needed",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Text(
-                text = "Grant audio access to scan your device for music files.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = onRequestPermission) { Text("Grant music access") }
-        }
-    }
-}
-
-/** Empty-library state — scan the device or import a folder via SAF. */
+/**
+ * Empty-library state for the privacy-first model: nothing is scanned, the
+ * user builds the library by importing folders/files (SAF whitelists).
+ */
 @Composable
 private fun EmptyLibraryCard(
-    onScanDevice: () -> Unit,
     onImportFolder: () -> Unit,
+    onImportFiles: () -> Unit,
 ) {
     val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
     Surface(
@@ -317,130 +282,39 @@ private fun EmptyLibraryCard(
                 modifier = Modifier.size(32.dp),
             )
             Text(
-                text = "No music found",
+                text = "Your library is empty",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Scan your device or import files to start listening.",
+                text = "Only the folders or files you add are shown — " +
+                    "nothing on your device is scanned. Import a music folder " +
+                    "or pick individual audio files to start listening.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onScanDevice) {
-                    Icon(
-                        imageVector = Icons.Filled.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Scan device")
-                }
-                OutlinedButton(onClick = onImportFolder) {
+                Button(onClick = onImportFolder) {
                     Icon(
                         imageVector = Icons.Filled.FolderOpen,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Import folder")
+                    Text("Add folder")
+                }
+                OutlinedButton(onClick = onImportFiles) {
+                    Icon(
+                        imageVector = Icons.Filled.UploadFile,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add files")
                 }
             }
         }
-    }
-}
-
-/** Square gradient album card for recently played / recently added tracks. */
-@Composable
-private fun AlbumCard(track: Track, onClick: () -> Unit) {
-    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
-    Column(
-        modifier = Modifier
-            .width(132.dp)
-            .clip(RoundedCornerShape(themeCardRadius))
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(themeCardRadius))
-                .background(Brush.linearGradient(track.gradientColors)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = track.album,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.9f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(10.dp),
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = track.artist,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Square gradient playlist card — plays the playlist on tap. */
-@Composable
-private fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
-    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
-    Column(
-        modifier = Modifier
-            .width(132.dp)
-            .clip(RoundedCornerShape(themeCardRadius))
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(themeCardRadius))
-                .background(Brush.linearGradient(playlist.gradientColors)),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Text(
-                text = "${playlist.trackCount} songs",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.padding(8.dp),
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = playlist.title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = playlist.description,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

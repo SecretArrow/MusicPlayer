@@ -1,14 +1,11 @@
 package com.musicplayer.app.viewmodel
 
-import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
-import android.content.pm.PackageManager
-import android.Manifest
+import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
@@ -99,6 +96,9 @@ object CrossfadeBus {
  * to support them. Theme, EQ, likes, history and last-played remain in
  * [Persistence] (the main "musicplayer_prefs" store).
  */
+/** A user-imported (whitelisted) folder shown in Library settings. */
+data class ImportFolderRef(val uriKey: String, val label: String)
+
 private data class PlaybackPrefs(
     val volume: Float = 0.8f,
     val playbackSpeed: Float = 1f,
@@ -211,6 +211,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _ambientStyle = MutableStateFlow(AmbientStyle.OFF.name)
     val ambientStyle: StateFlow<String> = _ambientStyle.asStateFlow()
 
+    /** One whitelisted import folder: persisted URI key + display label. */
+    private val _importFolders = MutableStateFlow<List<ImportFolderRef>>(emptyList())
+    val importFolders: StateFlow<List<ImportFolderRef>> = _importFolders.asStateFlow()
+
     private val _likedIds = MutableStateFlow<Set<String>>(emptySet())
     val likedIds: StateFlow<Set<String>> = _likedIds.asStateFlow()
 
@@ -237,8 +241,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val scanProgress: StateFlow<String?> = _scanProgress.asStateFlow()
 
     /** True while the audio-read permission has not been granted. */
-    private val _permissionNeeded = MutableStateFlow(false)
-    val permissionNeeded: StateFlow<Boolean> = _permissionNeeded.asStateFlow()
 
     /** Track resolved for the current queue position (or null when queue is empty). */
     val currentTrack: StateFlow<Track?> = combine(_queue, _library) { state, lib ->
@@ -322,6 +324,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         NativeEngine.ensureInitialised()
         viewModelScope.launch {
             restorePersistedState()
+            // Privacy model: the library mirrors ONLY the user-imported
+            // folders/files. Re-walk exactly those sources on launch — never
+            // the device — so newly copied files show up automatically.
+            rescanImported()
+            refreshImportFolderRefs()
             connectController()
         }
         viewModelScope.launch { positionPoller() }
@@ -670,93 +677,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     // ------------------------------------------------------ permissions
 
     /** Permission required to read device audio for this OS version. */
-    private fun audioPermission(): String =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-
-    /** True when the audio-read permission is currently granted. */
-    fun hasAudioPermission(): Boolean =
-        ContextCompat.checkSelfPermission(appContext, audioPermission()) ==
-            PackageManager.PERMISSION_GRANTED
-
-    /**
-     * Asks the OS for the audio-read permission using the Activity's classic
-     * [Activity.requestPermissions] path (works on every API level; no
-     * ActivityResult launcher registration is required). The grant lands in
-     * the Activity's `onRequestPermissionsResult`, which the ViewModel cannot
-     * see directly — so a short poll watches for the grant, then refreshes
-     * [permissionNeeded] and triggers a first scan when the library is empty.
-     */
-    fun requestPermission(activity: Activity) {
-        if (hasAudioPermission()) {
-            _permissionNeeded.value = false
-            return
-        }
-        activity.requestPermissions(arrayOf(audioPermission()), PERMISSION_REQUEST_CODE)
-        viewModelScope.launch {
-            val deadline = System.currentTimeMillis() + PERMISSION_POLL_TIMEOUT_MS
-            while (System.currentTimeMillis() < deadline) {
-                if (hasAudioPermission()) {
-                    _permissionNeeded.value = false
-                    // Permission landed — refresh the device scan.
-                    scanDeviceMusic()
-                    return@launch
-                }
-                delay(PERMISSION_POLL_INTERVAL_MS)
-            }
-        }
-    }
-
-    /**
-     * Re-evaluates [permissionNeeded] from the OS and kicks off a first
-     * device scan when access was just granted. Call this from the
-     * ActivityResult-launcher callback (the modern Compose path) — unlike
-     * [requestPermission] it does not depend on the Activity's
-     * onRequestPermissionsResult, and without it the "Grant music access"
-     * card stays on screen forever after the user taps Allow.
-     */
-    fun refreshPermissionState() {
-        val granted = hasAudioPermission()
-        _permissionNeeded.value = !granted
-        if (granted && _library.value.isEmpty()) {
-            scanDeviceMusic()
-        }
-    }
-
     // ------------------------------------------------------ scan / import
-
-    /**
-     * Scans device audio via MediaStore ([LibraryRepository.loadDeviceMusic]),
-     * persists the result and publishes it to the library StateFlow and
-     * [SharedLibraryState] (the media service builds its browse tree from it).
-     */
-    fun scanDeviceMusic() {
-        if (scanJob?.isActive == true) return
-        scanJob = viewModelScope.launch {
-            _scanProgress.value = "Scanning device music…"
-            try {
-                val repo = LibraryRepository.get(appContext)
-                val tracks = withContext(Dispatchers.IO) { repo.loadDeviceMusic() }
-                if (tracks.isEmpty()) {
-                    _library.value = emptyList()
-                    SharedLibraryState.tracks.value = emptyList()
-                    _scanProgress.value = "No tracks found on device"
-                } else {
-                    withContext(Dispatchers.IO) { repo.saveLibrary(appContext, tracks) }
-                    _library.value = tracks
-                    SharedLibraryState.tracks.value = tracks
-                    _scanProgress.value = null
-                }
-                SharedLibraryState.initialized.value = true
-            } catch (t: Throwable) {
-                Log.w(TAG, "Device scan failed", t)
-                _scanProgress.value = null
-            }
-        }
-    }
 
     /**
      * Imports audio from a folder chosen with ACTION_OPEN_DOCUMENT_TREE.
@@ -770,6 +691,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _scanProgress.value = "Importing folder…"
             try {
+                val repo = LibraryRepository.get(appContext)
+                // Whitelist the folder so future launches/rescans re-walk
+                // exactly this source (and nothing else).
+                val folders = repo.readImportFolders()
+                val key = uri.toString()
+                if (key !in folders) {
+                    repo.saveImportFolders(folders + key)
+                }
+                refreshImportFolderRefs()
                 val imported = withContext(Dispatchers.IO) { importTree(uri) }
                 mergeImported(imported)
             } catch (t: Throwable) {
@@ -785,6 +715,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _scanProgress.value = "Importing ${uris.size} file(s)…"
             try {
+                val repo = LibraryRepository.get(appContext)
+                val files = repo.readImportFiles().toMutableList()
+                uris.forEach { uri ->
+                    // Whitelist each picked document so rescans re-verify and
+                    // rebuild its metadata.
+                    val key = uri.toString()
+                    if (key !in files) files += key
+                }
+                repo.saveImportFiles(files)
                 val imported = withContext(Dispatchers.IO) {
                     uris.mapNotNull { uri ->
                         val name = queryDisplayName(uri)
@@ -798,6 +737,116 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _scanProgress.value = null
             }
         }
+    }
+
+    /**
+     * Rebuilds the library from the import whitelist ONLY (persisted folders
+     * + files). This is the privacy contract: the device is never scanned —
+     * audio outside the user's chosen sources can never appear in the
+     * library. Runs automatically at launch so newly copied files in an
+     * already-imported folder show up, and manually from the rescan button.
+     * Tracks whose source files disappeared are pruned.
+     */
+    fun rescanImported() {
+        if (scanJob?.isActive == true) return
+        scanJob = viewModelScope.launch {
+            _scanProgress.value = "Refreshing imported sources…"
+            try {
+                val tracks = withContext(Dispatchers.IO) { collectWhitelistedTracks() }
+                val repo = LibraryRepository.get(appContext)
+                withContext(Dispatchers.IO) { repo.saveLibrary(appContext, tracks) }
+                _library.value = tracks
+                SharedLibraryState.tracks.value = tracks
+                SharedLibraryState.initialized.value = true
+                _scanProgress.value = null
+            } catch (t: Throwable) {
+                Log.w(TAG, "Rescan of imported sources failed", t)
+                _scanProgress.value = null
+            }
+        }
+    }
+
+    /** Removes a folder from the import whitelist and rebuilds the library. */
+    fun removeImportFolder(uriKey: String) {
+        viewModelScope.launch {
+            try {
+                val repo = LibraryRepository.get(appContext)
+                repo.saveImportFolders(repo.readImportFolders().filterNot { it == uriKey })
+                refreshImportFolderRefs()
+                // Release the persistable grant best-effort so the SAF grant
+                // table does not accumulate dead entries.
+                runCatching {
+                    appContext.contentResolver.releasePersistableUriPermission(
+                        Uri.parse(uriKey),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+                rescanImported()
+            } catch (t: Throwable) {
+                Log.w(TAG, "removeImportFolder failed", t)
+            }
+        }
+    }
+
+    /** Reloads the whitelisted-folder list (with friendly labels) for the UI. */
+    private suspend fun refreshImportFolderRefs() {
+        val repo = LibraryRepository.get(appContext)
+        _importFolders.value = withContext(Dispatchers.IO) {
+            repo.readImportFolders().map { key ->
+                ImportFolderRef(
+                    uriKey = key,
+                    label = runCatching { treeDisplayName(Uri.parse(key)) }
+                        .getOrDefault(key.substringAfterLast(':', key)),
+                )
+            }
+        }
+    }
+
+    /** Display name of the root document of a SAF tree (folder label). */
+    private fun treeDisplayName(treeUri: Uri): String {
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(
+            treeUri,
+            DocumentsContract.getTreeDocumentId(treeUri),
+        )
+        appContext.contentResolver.query(
+            docUri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null, null, null,
+        )?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) c.getString(idx)?.let { return it }
+            }
+        }
+        return treeUri.lastPathSegment ?: "Folder"
+    }
+
+    /**
+     * Walks every whitelisted folder + verifies every whitelisted file and
+     * returns the fresh track list. Sources that have become unreadable
+     * (deleted/moved/revoked grant) are skipped silently — the library then
+     * no longer contains them.
+     */
+    private suspend fun collectWhitelistedTracks(): List<Track> = withContext(Dispatchers.IO) {
+        val repo = LibraryRepository.get(appContext)
+        val tracks = LinkedHashMap<String, Track>()
+        repo.readImportFolders().forEach { key ->
+            runCatching { importTree(Uri.parse(key)) }.getOrDefault(emptyList()).forEach { t ->
+                tracks[t.id] = t
+            }
+        }
+        repo.readImportFiles().forEach { key ->
+            val uri = Uri.parse(key)
+            // Reachability probe: display name query fails if the document
+            // is gone or the grant was revoked.
+            val name = runCatching { queryDisplayName(uri) }.getOrNull() ?: return@forEach
+            if (isAudioDocument(name, appContext.contentResolver.getType(uri))) {
+                runCatching { buildTrackFromUri(uri, name) }.getOrNull()?.let { t ->
+                    tracks[t.id] = t
+                }
+            }
+        }
+        tracks.values.toList()
     }
 
     /** Removes a track from the persisted library, state flows and session queue. */
@@ -1116,10 +1165,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Restores everything the user previously chose: theme, EQ, likes and
      * history from the main store; volume/speed/crossfade/quality from the
-     * playback store; the persisted track library; the saved queue position
-     * (queue + resume offset) when the last-played track still exists; and
-     * the audio permission status (an empty library is never auto-scanned —
-     * the UI drives [scanDeviceMusic] after asking for permission).
+     * playback store; the persisted track library; and the saved queue
+     * position (queue + resume offset) when the last-played track still
+     * exists. The library is refreshed right after from the import
+     * whitelist (see [rescanImported]) — the device is never scanned.
      */
     private suspend fun restorePersistedState() {
         val snapshot = Persistence.read(appContext)
@@ -1156,8 +1205,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         SharedLibraryState.initialized.value = persisted.isNotEmpty()
         refreshPlaylists()
 
-        _permissionNeeded.value = !hasAudioPermission()
-
         // Restore the queue only when the last-played track still exists.
         val libraryIds = persisted.map { it.id }
         val restoredIndex = snapshot.lastTrackId
@@ -1184,9 +1231,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     companion object {
         private const val TAG = "PlayerViewModel"
         private const val RESTART_THRESHOLD_SEC = 3f
-        private const val PERMISSION_REQUEST_CODE = 4701
-        private const val PERMISSION_POLL_TIMEOUT_MS = 15_000L
-        private const val PERMISSION_POLL_INTERVAL_MS = 500L
         private const val MAX_IMPORT_TRACKS = 2000
         private const val MAX_IMPORT_ENTRIES = 20_000
         const val QUALITY_LOW = "low"

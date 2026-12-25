@@ -98,14 +98,10 @@ private val bottomDestinations = listOf(
  * plus a persistent mini player above the bar. All destinations share the
  * same [PlayerViewModel] instance so playback continues across screens.
  *
- * @param onRequestPermission launches the system audio-read permission
- * dialog; used by Home / Library / Settings when library data is needed but
- * access has not been granted yet.
  */
 @Composable
 fun MusicPlayerNav(
     viewModel: PlayerViewModel,
-    onRequestPermission: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -165,7 +161,6 @@ fun MusicPlayerNav(
                     HomeScreen(
                         viewModel = viewModel,
                         onOpenPlayer = { navController.navigateSingleTop(Routes.PLAYER) },
-                        onRequestPermission = onRequestPermission,
                     )
                 }
                 composable(Routes.PLAYER) {
@@ -177,7 +172,6 @@ fun MusicPlayerNav(
                 composable(Routes.LIBRARY) {
                     LibraryScreen(
                         viewModel = viewModel,
-                        onRequestPermission = onRequestPermission,
                     )
                 }
                 composable(Routes.QUEUE) {
@@ -186,7 +180,6 @@ fun MusicPlayerNav(
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         viewModel = viewModel,
-                        onRequestPermission = onRequestPermission,
                         onOpenSection = { title ->
                             val route = when (title) {
                                 "Appearance" -> Routes.SETTINGS_APPEARANCE
