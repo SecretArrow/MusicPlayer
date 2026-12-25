@@ -254,8 +254,8 @@ private fun TracksTab(
 
     if (library.isEmpty()) {
         EmptyTabState(
-            onImportFolder = { importFolderLauncher.launch(null) },
-            onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
+            onImportFolder = onImportFolder,
+            onImportFiles = onImportFiles,
         )
         return
     }

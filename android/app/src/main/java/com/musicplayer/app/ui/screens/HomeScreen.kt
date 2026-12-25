@@ -318,3 +318,96 @@ private fun EmptyLibraryCard(
         }
     }
 }
+
+/** Round gradient album card — plays the album on tap. */
+@Composable
+private fun AlbumCard(track: Track, onClick: () -> Unit) {
+    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
+    Column(
+        modifier = Modifier
+            .width(132.dp)
+            .clip(RoundedCornerShape(themeCardRadius))
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(themeCardRadius))
+                .background(Brush.linearGradient(track.gradientColors)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = track.album,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.9f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(10.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = track.title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = track.artist,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Square gradient playlist card — plays the playlist on tap. */
+@Composable
+private fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
+    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
+    Column(
+        modifier = Modifier
+            .width(132.dp)
+            .clip(RoundedCornerShape(themeCardRadius))
+            .clickable(onClick = onClick)
+            .padding(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(themeCardRadius))
+                .background(Brush.linearGradient(playlist.gradientColors)),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            Text(
+                text = "${playlist.trackCount} songs",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.padding(8.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = playlist.title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = playlist.description,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
