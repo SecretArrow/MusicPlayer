@@ -44,10 +44,11 @@ private val notificationPermissions: Array<String> =
  * [PlayerViewModel]). Every screen reads `MaterialTheme.colorScheme`, so a
  * theme switch re-skins the whole player instantly.
  *
- * Library bootstrap: the ViewModel restores the persisted import whitelist
- * and re-walks exactly those user-added folders/files on launch ([PlayerViewModel.rescanImported]).
- * No device-wide scan ever runs — the library only ever contains what the
- * user explicitly imported.
+ * Library bootstrap: the ViewModel loads the persisted track library (and
+ * playlists) straight from disk — instant, with no import re-walk at launch.
+ * The user-added folders/files are re-walked only when the user explicitly
+ * refreshes ([PlayerViewModel.rescanImported]). No device-wide scan ever
+ * runs — the library only ever contains what the user explicitly imported.
  */
 @Composable
 fun MusicPlayerApp(viewModel: PlayerViewModel = viewModel()) {

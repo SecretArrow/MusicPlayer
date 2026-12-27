@@ -352,10 +352,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         NativeEngine.ensureInitialised()
         viewModelScope.launch {
             restorePersistedState()
-            // Privacy model: the library mirrors ONLY the user-imported
-            // folders/files. Re-walk exactly those sources on launch — never
-            // the device — so newly copied files show up automatically.
-            rescanImported()
+            // The persisted library is the source of truth: it was saved on
+            // every import/rescan, so restoring it from disk is instant and
+            // the app opens WITHOUT re-walking the SAF sources (that refresh
+            // was disruptive on every launch). Re-walk only on explicit user
+            // action — the refresh button (Library/Settings) or removing a
+            // folder — via [rescanImported].
             refreshImportFolderRefs()
             connectController()
         }
@@ -775,8 +777,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * Rebuilds the library from the import whitelist ONLY (persisted folders
      * + files). This is the privacy contract: the device is never scanned —
      * audio outside the user's chosen sources can never appear in the
-     * library. Runs automatically at launch so newly copied files in an
-     * already-imported folder show up, and manually from the rescan button.
+     * library. Only runs on explicit user action (the refresh button in
+     * Library/Settings, or removing a folder) — startup loads the persisted
+     * library from disk instead, so opening the app never re-walks sources.
      * Tracks whose source files disappeared are pruned.
      */
     fun rescanImported() {
@@ -1246,8 +1249,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * history from the main store; volume/speed/crossfade/quality from the
      * playback store; the persisted track library; and the saved queue
      * position (queue + resume offset) when the last-played track still
-     * exists. The library is refreshed right after from the import
-     * whitelist (see [rescanImported]) — the device is never scanned.
+     * exists. The library itself is loaded from the persisted disk copy —
+     * no import re-walk happens at startup (see [rescanImported] for the
+     * manual refresh path).
      */
     private suspend fun restorePersistedState() {
         val snapshot = Persistence.read(appContext)
