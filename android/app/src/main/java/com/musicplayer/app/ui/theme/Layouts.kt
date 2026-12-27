@@ -57,26 +57,26 @@ import kotlin.math.abs
 
 /** Shape of small covers/cells (library rows, home cards) per layout. */
 fun ThemeLayout.coverShape(): Shape = when (this) {
-    ThemeLayout.Classic -> RoundedCornerShape(14.dp)
+    ThemeLayout.Classic -> RoundedCornerShape(16.dp)
     ThemeLayout.Glass -> RoundedCornerShape(24.dp)
     ThemeLayout.Vinyl -> CircleShape
-    ThemeLayout.Cassette -> RoundedCornerShape(6.dp)
-    ThemeLayout.Cyber -> RoundedCornerShape(2.dp)
+    ThemeLayout.Cassette -> RoundedCornerShape(8.dp)
+    ThemeLayout.Cyber -> RoundedCornerShape(4.dp)
     ThemeLayout.Focus -> RoundedCornerShape(28.dp)
-    ThemeLayout.Mosaic -> RoundedCornerShape(8.dp)
-    ThemeLayout.Broadcast -> RoundedCornerShape(12.dp)
+    ThemeLayout.Mosaic -> RoundedCornerShape(12.dp)
+    ThemeLayout.Broadcast -> RoundedCornerShape(14.dp)
 }
 
 /** Corner radius for cards and section containers per layout. */
 fun ThemeLayout.cardCornerRadius(): Dp = when (this) {
-    ThemeLayout.Classic -> 14.dp
+    ThemeLayout.Classic -> 20.dp
     ThemeLayout.Glass -> 24.dp
     ThemeLayout.Vinyl -> 28.dp
-    ThemeLayout.Cassette -> 10.dp
-    ThemeLayout.Cyber -> 4.dp
+    ThemeLayout.Cassette -> 14.dp
+    ThemeLayout.Cyber -> 8.dp
     ThemeLayout.Focus -> 32.dp
-    ThemeLayout.Mosaic -> 8.dp
-    ThemeLayout.Broadcast -> 12.dp
+    ThemeLayout.Mosaic -> 14.dp
+    ThemeLayout.Broadcast -> 18.dp
 }
 
 /** Monospace terminal identity for Cyber; every other layout keeps default. */

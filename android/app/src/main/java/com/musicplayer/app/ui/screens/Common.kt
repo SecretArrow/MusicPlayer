@@ -1,6 +1,9 @@
 package com.musicplayer.app.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,8 +36,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.cardCornerRadius
 import com.musicplayer.app.ui.theme.coverShape
 
 /** Formats seconds as `m:ss` for the progress and duration labels. */
@@ -43,6 +49,108 @@ internal fun formatSeconds(seconds: Float): String {
     val mins = total / 60
     val secs = (total % 60).toString().padStart(2, '0')
     return "$mins:$secs"
+}
+
+/**
+ * Hairline (1dp) border in the theme's `outlineVariant` — the signature of
+ * the flat-panel look: surfaces get their edge definition from a crisp
+ * border, never from drop shadows.
+ */
+@Composable
+internal fun Modifier.hairlineBorder(shape: RoundedCornerShape): Modifier =
+    border(width = 1.dp, color = MaterialTheme.colorScheme.outlineVariant, shape = shape)
+
+/**
+ * Segmented pill tab row — the modern take on tab strips: a rounded track
+ * with equally rounded segments; the selected segment fills with the
+ * accent and its label switches to `onPrimary`. Used for the Library tabs.
+ */
+@Composable
+internal fun PillTabRow(
+    titles: List<String>,
+    selectedIndex: Int,
+    modifier: Modifier = Modifier,
+    onSelect: (Int) -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val track = MaterialTheme.colorScheme.surfaceContainerLow
+    val segment = MaterialTheme.colorScheme.surfaceContainerHigh
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(999.dp))
+            .background(track)
+            .hairlineBorder(RoundedCornerShape(999.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        titles.forEachIndexed { index, title ->
+            val selected = index == selectedIndex
+            val labelColor by animateColorAsState(
+                targetValue = if (selected) onAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                animationSpec = tween(200),
+                label = "tabLabel",
+            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (selected) accent else segment.copy(alpha = if (selected) 1f else 0.55f))
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Round icon button used in headers and toolbars: 36dp circle on the card
+ * surface with a hairline ring, quiet by default, accent when active.
+ */
+@Composable
+internal fun PillIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg by animateColorAsState(
+        targetValue = if (active) accent.copy(alpha = 0.16f)
+        else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = tween(180),
+        label = "pillBg",
+    )
+    val tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .hairlineBorder(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(19.dp),
+        )
+    }
 }
 
 /**
@@ -81,7 +189,10 @@ internal fun GradientCover(
     }
 }
 
-/** Section title with an optional trailing action (e.g. "Play all"). */
+/**
+ * Section title: small, letter-spaced label in the muted tone — headers are
+ * quiet markers, content stays the hero. Optional trailing accent action.
+ */
 @Composable
 internal fun SectionHeader(
     title: String,
@@ -90,19 +201,27 @@ internal fun SectionHeader(
     onAction: (() -> Unit)? = null,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.2.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (actionLabel != null && onAction != null) {
             TextButton(onClick = onAction) {
-                Text(actionLabel, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    actionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }
@@ -110,8 +229,9 @@ internal fun SectionHeader(
 
 /**
  * One track row used across Home / Queue (Library has its own variant with
- * long-press actions): 56dp gradient cover, title, artist, duration and a
- * like button.
+ * long-press actions): gradient cover, title, artist, duration and a like
+ * button. The current track is marked by a 2dp accent bar on the row's
+ * leading edge instead of a background wash — quieter and unmistakable.
  */
 @Composable
 internal fun TrackRowItem(
@@ -128,18 +248,21 @@ internal fun TrackRowItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (isCurrent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                } else {
-                    Color.Transparent
-                },
-            )
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Leading accent bar marks the playing track.
+        Box(
+            modifier = Modifier
+                .size(3.dp, coverSize)
+                .background(
+                    if (isCurrent) accent else Color.Transparent,
+                    RoundedCornerShape(999.dp),
+                ),
+        )
+        Spacer(Modifier.width(10.dp))
         GradientCover(colors = track.gradientColors, size = coverSize, cornerRadius = 10.dp)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /**
@@ -62,13 +63,14 @@ fun QueueScreen(viewModel: PlayerViewModel) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Up next",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Light,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = "${queue.ids.size} tracks in queue",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 0.8.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -99,7 +101,7 @@ fun QueueScreen(viewModel: PlayerViewModel) {
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 148.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(queue.ids, key = { _, id -> id }) { index, trackId ->
@@ -143,14 +145,20 @@ private fun QueueRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (isCurrent) accent.copy(alpha = 0.12f) else Color.Transparent,
-            )
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier
+                .size(3.dp, 44.dp)
+                .background(
+                    if (isCurrent) accent else Color.Transparent,
+                    RoundedCornerShape(999.dp),
+                ),
+        )
+        Spacer(Modifier.width(8.dp))
         Text(
             text = "${index + 1}",
             style = MaterialTheme.typography.labelMedium,

@@ -44,8 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Playlist
 import com.musicplayer.app.data.Track
 import com.musicplayer.app.viewmodel.PlayerViewModel
@@ -155,40 +154,48 @@ fun LibraryScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        // Header — large light title with a quiet count caption.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+        ) {
+            Text(
+                text = "Library",
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.Light,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+            Text(
+                text = "${library.size} ${if (library.size == 1) "track" else "tracks"} · imported by you",
+                style = MaterialTheme.typography.labelMedium,
+                letterSpacing = 0.8.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // Toolbar — pill icon buttons on one row under the title.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = "Your Library",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
+            PillIconButton(
+                icon = Icons.Filled.Refresh,
+                contentDescription = "Refresh imported folders and files",
+                onClick = { viewModel.rescanImported() },
             )
-            IconButton(onClick = { viewModel.rescanImported() }) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = "Refresh imported folders and files",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            IconButton(onClick = { importFolderLauncher.launch(null) }) {
-                Icon(
-                    imageVector = Icons.Filled.FolderOpen,
-                    contentDescription = "Import a folder",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            IconButton(onClick = { importFilesLauncher.launch(arrayOf("audio/*")) }) {
-                Icon(
-                    imageVector = Icons.Filled.UploadFile,
-                    contentDescription = "Import audio files",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
+            PillIconButton(
+                icon = Icons.Filled.FolderOpen,
+                contentDescription = "Import a folder",
+                onClick = { importFolderLauncher.launch(null) },
+            )
+            PillIconButton(
+                icon = Icons.Filled.UploadFile,
+                contentDescription = "Import audio files",
+                onClick = { importFilesLauncher.launch(arrayOf("audio/*")) },
+            )
         }
 
         if (scanProgress != null) {
@@ -196,39 +203,35 @@ fun LibraryScreen(
                 text = scanProgress ?: "",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 20.dp),
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
             )
         }
 
-        TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onBackground,
-        ) {
-            LIBRARY_TABS.forEachIndexed { index, title ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { selectedTab = index },
-                    text = { Text(title, maxLines = 1) },
+        // Segmented pill tabs.
+        PillTabRow(
+            titles = LIBRARY_TABS,
+            selectedIndex = selectedTab,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            onSelect = { selectedTab = it },
+        )
+
+        Box(modifier = Modifier.weight(1f)) {
+            when (selectedTab) {
+                0 -> TracksTab(
+                    viewModel = viewModel,
+                    library = library,
+                    onImportFolder = { importFolderLauncher.launch(null) },
+                    onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
+                )
+                1 -> AlbumsTab(viewModel, albums)
+                2 -> ArtistsTab(viewModel, artists)
+                3 -> GenresTab(viewModel, genres)
+                else -> PlaylistsTab(
+                    viewModel = viewModel,
+                    playlists = playlists,
+                    onOpenPlaylist = { openPlaylistId = it },
                 )
             }
-        }
-
-        when (selectedTab) {
-            0 -> TracksTab(
-                viewModel = viewModel,
-                library = library,
-                onImportFolder = { importFolderLauncher.launch(null) },
-                onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
-            )
-            1 -> AlbumsTab(viewModel, albums)
-            2 -> ArtistsTab(viewModel, artists)
-            3 -> GenresTab(viewModel, genres)
-            else -> PlaylistsTab(
-                viewModel = viewModel,
-                playlists = playlists,
-                onOpenPlaylist = { openPlaylistId = it },
-            )
         }
     }
 }
@@ -263,7 +266,7 @@ private fun TracksTab(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items(library, key = { it.id }) { track ->
@@ -472,7 +475,7 @@ private fun EmptyTabState(
 private fun AlbumsTab(viewModel: PlayerViewModel, albums: List<AlbumGroup>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(albums, key = { it.name }) { album ->
@@ -496,7 +499,7 @@ private fun AlbumsTab(viewModel: PlayerViewModel, albums: List<AlbumGroup>) {
 private fun ArtistsTab(viewModel: PlayerViewModel, artists: List<ArtistGroup>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(artists, key = { it.name }) { artist ->
@@ -520,7 +523,7 @@ private fun ArtistsTab(viewModel: PlayerViewModel, artists: List<ArtistGroup>) {
 private fun GenresTab(viewModel: PlayerViewModel, genres: List<GenreGroup>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(genres, key = { it.name }) { genre ->
@@ -551,7 +554,7 @@ private fun PlaylistsTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item {
@@ -757,7 +760,7 @@ private fun PlaylistDetailScreen(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 148.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(playlistIds, key = { _, id -> id }) { index, trackId ->
@@ -869,7 +872,7 @@ private fun GroupRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -877,7 +880,7 @@ private fun GroupRow(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(if (isCircle) CircleShape else RoundedCornerShape(10.dp))
+                .clip(if (isCircle) CircleShape else RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(colors)),
             contentAlignment = Alignment.Center,
         ) { }

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.theme.ThemeCoverArt
 import com.musicplayer.app.ui.theme.AmbientManager
@@ -108,11 +110,24 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 .padding(top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(999.dp),
+                    )
+                    .clickable(onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = Icons.Filled.KeyboardArrowDown,
                     contentDescription = "Close now playing",
                     tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(22.dp),
                 )
             }
             Column(
@@ -120,9 +135,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    text = if (layout == ThemeLayout.Cyber) "USR://NOW_PLAYING" else "Now playing",
+                    text = if (layout == ThemeLayout.Cyber) "USR://NOW_PLAYING" else "NOW PLAYING",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = layout.fontFamily(),
+                    letterSpacing = 1.4.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
@@ -702,10 +718,10 @@ private fun TransportRow(
         }
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(76.dp)
                 .clip(
-                    if (layout == ThemeLayout.Cyber) RoundedCornerShape(2.dp)
-                    else if (layout == ThemeLayout.Cassette) RoundedCornerShape(10.dp)
+                    if (layout == ThemeLayout.Cyber) RoundedCornerShape(4.dp)
+                    else if (layout == ThemeLayout.Cassette) RoundedCornerShape(12.dp)
                     else CircleShape,
                 )
                 .background(MaterialTheme.colorScheme.primary)
@@ -791,7 +807,10 @@ private fun VolumeToggleRow(
     }
 }
 
-/** Small toggle icon that tints with the accent when active. */
+/**
+ * Small toggle icon in a hairline circle: quiet by default, accent border +
+ * accent icon when active (shuffle / repeat).
+ */
 @Composable
 private fun ToggleIconButton(
     icon: ImageVector,
@@ -799,15 +818,28 @@ private fun ToggleIconButton(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick) {
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(
+                if (active) accent.copy(alpha = 0.14f)
+                else MaterialTheme.colorScheme.surfaceContainerLow,
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) accent else MaterialTheme.colorScheme.outlineVariant,
+                shape = CircleShape,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            tint = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
     }
 }

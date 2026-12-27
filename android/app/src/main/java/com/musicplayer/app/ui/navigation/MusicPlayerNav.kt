@@ -1,32 +1,37 @@
 package com.musicplayer.app.ui.navigation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -112,119 +117,193 @@ fun MusicPlayerNav(
     // beneath everything.
     val ambientOn = AmbientManager.current != AmbientStyle.OFF
 
+    // Floating dock: content fills the whole screen; the dock (and the mini
+    // player above it) overlays it with generous margins. Inner padding is
+    // passed through so lazy lists can scroll their last items out from
+    // under the dock.
     Scaffold(
         containerColor = if (ambientOn) Color.Transparent
         else MaterialTheme.colorScheme.background,
-        bottomBar = {
-            Column {
+        bottomBar = {},
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = innerPadding.calculateBottomPadding() * 0f),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                NavHost(
+                    navController = navController,
+                    startDestination = Routes.HOME,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    composable(Routes.HOME) {
+                        HomeScreen(
+                            viewModel = viewModel,
+                            onOpenPlayer = { navController.navigateSingleTop(Routes.PLAYER) },
+                        )
+                    }
+                    composable(Routes.PLAYER) {
+                        PlayerScreen(
+                            viewModel = viewModel,
+                            onClose = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.LIBRARY) {
+                        LibraryScreen(
+                            viewModel = viewModel,
+                        )
+                    }
+                    composable(Routes.QUEUE) {
+                        QueueScreen(viewModel = viewModel)
+                    }
+                    composable(Routes.SETTINGS) {
+                        SettingsScreen(
+                            viewModel = viewModel,
+                            onOpenSection = { title ->
+                                val route = when (title) {
+                                    "Appearance" -> Routes.SETTINGS_APPEARANCE
+                                    "Library" -> Routes.SETTINGS_LIBRARY
+                                    "Equalizer" -> Routes.SETTINGS_EQUALIZER
+                                    "Playback" -> Routes.SETTINGS_PLAYBACK
+                                    "About" -> Routes.SETTINGS_ABOUT
+                                    else -> return@SettingsScreen
+                                }
+                                navController.navigate(route)
+                            },
+                        )
+                    }
+                    composable(Routes.SETTINGS_APPEARANCE) {
+                        AppearanceSettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.SETTINGS_LIBRARY) {
+                        LibrarySettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.SETTINGS_EQUALIZER) {
+                        EqualizerSettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.SETTINGS_PLAYBACK) {
+                        PlaybackSettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.SETTINGS_ABOUT) {
+                        AboutSettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                }
+            }
+
+            // Dock column: mini player + icon dock, floating above content.
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (currentRoute != Routes.PLAYER) {
                     MiniPlayerBar(
                         viewModel = viewModel,
                         onOpenPlayer = { navController.navigateSingleTop(Routes.PLAYER) },
                     )
                 }
-                NavigationBar(
-                    containerColor = if (ambientOn) {
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    bottomDestinations.forEach { destination ->
-                        NavigationBarItem(
-                            selected = currentRoute == destination.route,
-                            onClick = { navController.navigateSingleTop(destination.route) },
-                            icon = {
-                                Icon(
-                                    imageVector = destination.icon,
-                                    contentDescription = destination.label,
-                                )
-                            },
-                            label = { Text(destination.label) },
-                        )
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            NavHost(
-                navController = navController,
-                startDestination = Routes.HOME,
-            ) {
-                composable(Routes.HOME) {
-                    HomeScreen(
-                        viewModel = viewModel,
-                        onOpenPlayer = { navController.navigateSingleTop(Routes.PLAYER) },
-                    )
-                }
-                composable(Routes.PLAYER) {
-                    PlayerScreen(
-                        viewModel = viewModel,
-                        onClose = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.LIBRARY) {
-                    LibraryScreen(
-                        viewModel = viewModel,
-                    )
-                }
-                composable(Routes.QUEUE) {
-                    QueueScreen(viewModel = viewModel)
-                }
-                composable(Routes.SETTINGS) {
-                    SettingsScreen(
-                        viewModel = viewModel,
-                        onOpenSection = { title ->
-                            val route = when (title) {
-                                "Appearance" -> Routes.SETTINGS_APPEARANCE
-                                "Library" -> Routes.SETTINGS_LIBRARY
-                                "Equalizer" -> Routes.SETTINGS_EQUALIZER
-                                "Playback" -> Routes.SETTINGS_PLAYBACK
-                                "About" -> Routes.SETTINGS_ABOUT
-                                else -> return@SettingsScreen
-                            }
-                            navController.navigate(route)
-                        },
-                    )
-                }
-                composable(Routes.SETTINGS_APPEARANCE) {
-                    AppearanceSettingsScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.SETTINGS_LIBRARY) {
-                    LibrarySettingsScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.SETTINGS_EQUALIZER) {
-                    EqualizerSettingsScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.SETTINGS_PLAYBACK) {
-                    PlaybackSettingsScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.SETTINGS_ABOUT) {
-                    AboutSettingsScreen(
-                        viewModel = viewModel,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
+                FloatingDock(
+                    currentRoute = currentRoute,
+                    onSelect = { route -> navController.navigateSingleTop(route) },
+                )
             }
         }
+    }
+}
+
+/**
+ * The floating navigation dock: a wide rounded panel with hairline border
+ * riding above the content. Icons only — the active destination fills its
+ * slot with an accent pill, keeping the dock calm and unmistakable.
+ */
+@Composable
+private fun FloatingDock(
+    currentRoute: String?,
+    onSelect: (String) -> Unit,
+) {
+    val dockColor = if (AmbientManager.current != AmbientStyle.OFF) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(999.dp))
+            .background(dockColor)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant,
+                shape = RoundedCornerShape(999.dp),
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        bottomDestinations.forEach { destination ->
+            DockItem(
+                icon = destination.icon,
+                label = destination.label,
+                selected = currentRoute == destination.route,
+                onClick = { onSelect(destination.route) },
+            )
+        }
+    }
+}
+
+/** One dock slot: circular icon button; selected = filled accent pill. */
+@Composable
+private fun DockItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val bg by animateColorAsState(
+        targetValue = if (selected) accent else Color.Transparent,
+        animationSpec = tween(220),
+        label = "dockBg",
+    )
+    val tint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(220),
+        label = "dockTint",
+    )
+    Box(
+        modifier = Modifier
+            .size(width = 56.dp, height = 40.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(bg)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -245,12 +324,10 @@ private fun MiniPlayerBar(viewModel: PlayerViewModel, onOpenPlayer: () -> Unit) 
     val current = track ?: return
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(
             modifier = Modifier
@@ -260,8 +337,8 @@ private fun MiniPlayerBar(viewModel: PlayerViewModel, onOpenPlayer: () -> Unit) 
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(Brush.linearGradient(current.gradientColors)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -294,6 +371,7 @@ private fun MiniPlayerBar(viewModel: PlayerViewModel, onOpenPlayer: () -> Unit) 
                 icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 onClick = { viewModel.togglePlayPause() },
+                filled = true,
             )
             MiniPlayerIconButton(
                 icon = Icons.Filled.SkipNext,
@@ -309,12 +387,31 @@ private fun MiniPlayerIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
+    filled: Boolean = false,
 ) {
-    IconButton(onClick = onClick) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
+    if (filled) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    } else {
+        IconButton(onClick = onClick) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
     }
 }

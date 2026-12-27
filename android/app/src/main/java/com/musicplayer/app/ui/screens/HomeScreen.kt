@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Playlist
 import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.theme.ThemeManager
@@ -55,10 +56,11 @@ import com.musicplayer.app.viewmodel.PlayerViewModel
 import java.util.Calendar
 
 /**
- * Home — greeting header, "Recently played" album cards, "Your playlists"
- * and the library track list. All sections are backed by the real library
- * scanned from the device (or imported via SAF); an empty state offers a
- * device scan or a folder import when no music has been found yet.
+ * Home — big quiet greeting, "Recently played" album cards, "Your
+ * playlists" and the library track list. All sections are backed by the
+ * user-imported library (SAF whitelist); an empty state offers a folder or
+ * file import. Extra bottom padding keeps the last rows clear of the
+ * floating dock.
  */
 @Composable
 fun HomeScreen(
@@ -106,21 +108,25 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(
+            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 148.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Greeting header
+        // Greeting header — large, light, quiet
         item {
             Column {
                 Text(
                     text = "Welcome back",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium,
+                    letterSpacing = 1.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = greeting(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Light,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
@@ -257,46 +263,59 @@ private fun greeting(): String {
 /**
  * Empty-library state for the privacy-first model: nothing is scanned, the
  * user builds the library by importing folders/files (SAF whitelists).
+ * Large radius card with a hairline border and pill action buttons.
  */
 @Composable
 private fun EmptyLibraryCard(
     onImportFolder: () -> Unit,
     onImportFiles: () -> Unit,
 ) {
-    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
+    val corner = ThemeManager.currentTheme.cardCornerRadius().coerceAtLeast(20.dp)
+    val shape = RoundedCornerShape(corner)
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(themeCardRadius),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        tonalElevation = 3.dp,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = Icons.Filled.MusicNote,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(32.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
             Text(
                 text = "Your library is empty",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "Only the folders or files you add are shown — " +
                     "nothing on your device is scanned. Import a music folder " +
                     "or pick individual audio files to start listening.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onImportFolder) {
+                Button(
+                    onClick = onImportFolder,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Filled.FolderOpen,
                         contentDescription = null,
@@ -305,7 +324,10 @@ private fun EmptyLibraryCard(
                     Spacer(Modifier.width(6.dp))
                     Text("Add folder")
                 }
-                OutlinedButton(onClick = onImportFiles) {
+                OutlinedButton(
+                    onClick = onImportFiles,
+                    shape = RoundedCornerShape(999.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Filled.UploadFile,
                         contentDescription = null,
@@ -316,98 +338,5 @@ private fun EmptyLibraryCard(
                 }
             }
         }
-    }
-}
-
-/** Round gradient album card — plays the album on tap. */
-@Composable
-private fun AlbumCard(track: Track, onClick: () -> Unit) {
-    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
-    Column(
-        modifier = Modifier
-            .width(132.dp)
-            .clip(RoundedCornerShape(themeCardRadius))
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(themeCardRadius))
-                .background(Brush.linearGradient(track.gradientColors)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = track.album,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.9f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(10.dp),
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = track.title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = track.artist,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/** Square gradient playlist card — plays the playlist on tap. */
-@Composable
-private fun PlaylistCard(playlist: Playlist, onClick: () -> Unit) {
-    val themeCardRadius = ThemeManager.currentTheme.layout.cardCornerRadius()
-    Column(
-        modifier = Modifier
-            .width(132.dp)
-            .clip(RoundedCornerShape(themeCardRadius))
-            .clickable(onClick = onClick)
-            .padding(4.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(themeCardRadius))
-                .background(Brush.linearGradient(playlist.gradientColors)),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Text(
-                text = "${playlist.trackCount} songs",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.padding(8.dp),
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = playlist.title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = playlist.description,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
