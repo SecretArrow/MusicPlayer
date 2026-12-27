@@ -339,7 +339,8 @@ fun LibrarySettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = scanProgress ?: "Imported sources only — the device is never scanned",
+                    text = scanProgress?.label
+                        ?: "Imported sources only — the device is never scanned",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary.takeIf { scanProgress != null }
                         ?: MaterialTheme.colorScheme.onSurfaceVariant,

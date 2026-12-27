@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -79,7 +80,13 @@ fun MusicPlayerApp(viewModel: PlayerViewModel = viewModel()) {
                 color = if (ambient != AmbientStyle.OFF) Color.Transparent
                 else MaterialTheme.colorScheme.background,
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                // statusBarsPadding keeps every screen below the system
+                // notification bar while the background stays full-bleed.
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding(),
+                ) {
                     MusicPlayerNav(viewModel = viewModel)
                 }
             }

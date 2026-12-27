@@ -2,8 +2,10 @@ package com.musicplayer.app.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +42,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Track
+import com.musicplayer.app.viewmodel.ImportPhase
+import com.musicplayer.app.viewmodel.ImportProgress
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.cardCornerRadius
 import com.musicplayer.app.ui.theme.coverShape
@@ -222,6 +228,87 @@ internal fun SectionHeader(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * Live import/refresh progress card: phase label, a processed/total counter
+ * and a thin rounded progress bar. The bar is indeterminate while sources
+ * are still being enumerated and switches to a determinate fraction once
+ * the total is known; the file currently being read is named underneath.
+ * NOTICE phase renders as a plain caption card (no bar).
+ */
+@Composable
+internal fun ImportStatusBar(
+    progress: ImportProgress?,
+    modifier: Modifier = Modifier,
+) {
+    if (progress == null) return
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = progress.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (progress.total > 0) {
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "${progress.processed} / ${progress.total}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accent,
+                    )
+                }
+            }
+            if (progress.phase == ImportPhase.WORKING) {
+                Spacer(Modifier.height(10.dp))
+                if (progress.total > 0) {
+                    LinearProgressIndicator(
+                        progress = {
+                            (progress.processed.toFloat() / progress.total).coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp)),
+                        color = accent,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp)),
+                        color = accent,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+                if (!progress.currentFile.isNullOrEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = progress.currentFile ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

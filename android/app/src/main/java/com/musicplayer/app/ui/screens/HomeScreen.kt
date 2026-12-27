@@ -132,15 +132,10 @@ fun HomeScreen(
             }
         }
 
-        // Scan progress indicator
-        if (scanProgress != null) {
-            item {
-                Text(
-                    text = scanProgress ?: "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
+        // Import progress card (indeterminate during enumeration, then a
+        // real fraction with the current file name).
+        item {
+            ImportStatusBar(progress = scanProgress)
         }
 
         // Empty library — privacy model: only user-imported sources exist,

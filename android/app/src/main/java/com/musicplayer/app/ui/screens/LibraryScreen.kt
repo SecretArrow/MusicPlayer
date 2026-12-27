@@ -198,14 +198,10 @@ fun LibraryScreen(
             )
         }
 
-        if (scanProgress != null) {
-            Text(
-                text = scanProgress ?: "",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 6.dp),
-            )
-        }
+        ImportStatusBar(
+            progress = scanProgress,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
 
         // Segmented pill tabs.
         PillTabRow(
