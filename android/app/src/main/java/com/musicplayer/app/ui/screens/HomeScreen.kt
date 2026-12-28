@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Playlist
 import com.musicplayer.app.data.Track
+import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.cardCornerRadius
 import com.musicplayer.app.viewmodel.PlayerViewModel
@@ -106,10 +107,14 @@ fun HomeScreen(
         if (uris.isNotEmpty()) viewModel.importFiles(uris)
     }
 
+    // Bottom padding clears the measured dock overlay (mini player + dock)
+    // plus breathing room, so the last rows never slide under it.
+    val dockClearance = dockOverlayHeightDp() + 24f
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = 20.dp, end = 20.dp, top = 16.dp, bottom = 148.dp,
+            start = 20.dp, end = 20.dp, top = 16.dp,
+            bottom = dockClearance.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

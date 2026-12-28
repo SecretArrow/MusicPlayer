@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Playlist
 import com.musicplayer.app.data.Track
+import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 private val LIBRARY_TABS = listOf("Tracks", "Albums", "Artists", "Genres", "Playlists")
@@ -262,7 +263,10 @@ private fun TracksTab(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
+            contentPadding = PaddingValues(
+                start = 12.dp, end = 12.dp, top = 8.dp,
+                bottom = (dockOverlayHeightDp() + 24f).dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             items(library, key = { it.id }) { track ->
@@ -471,7 +475,10 @@ private fun EmptyTabState(
 private fun AlbumsTab(viewModel: PlayerViewModel, albums: List<AlbumGroup>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
+        contentPadding = PaddingValues(
+            start = 12.dp, end = 12.dp, top = 8.dp,
+            bottom = (dockOverlayHeightDp() + 24f).dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(albums, key = { it.name }) { album ->
@@ -495,7 +502,10 @@ private fun AlbumsTab(viewModel: PlayerViewModel, albums: List<AlbumGroup>) {
 private fun ArtistsTab(viewModel: PlayerViewModel, artists: List<ArtistGroup>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
+        contentPadding = PaddingValues(
+            start = 12.dp, end = 12.dp, top = 8.dp,
+            bottom = (dockOverlayHeightDp() + 24f).dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(artists, key = { it.name }) { artist ->
@@ -519,7 +529,10 @@ private fun ArtistsTab(viewModel: PlayerViewModel, artists: List<ArtistGroup>) {
 private fun GenresTab(viewModel: PlayerViewModel, genres: List<GenreGroup>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
+        contentPadding = PaddingValues(
+            start = 12.dp, end = 12.dp, top = 8.dp,
+            bottom = (dockOverlayHeightDp() + 24f).dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         items(genres, key = { it.name }) { genre ->
@@ -550,7 +563,10 @@ private fun PlaylistsTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 148.dp),
+        contentPadding = PaddingValues(
+            start = 12.dp, end = 12.dp, top = 8.dp,
+            bottom = (dockOverlayHeightDp() + 24f).dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         item {

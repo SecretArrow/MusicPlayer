@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicplayer.app.BuildConfig
 import com.musicplayer.app.data.EqPresets
+import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.ui.theme.BuiltInThemes
 import com.musicplayer.app.ui.theme.PlayerTheme
@@ -147,7 +148,7 @@ fun SettingsScreen(
             SettingsEntryRow(entry = entry, onClick = { onOpenSection(entry.title) })
             Spacer(Modifier.height(10.dp))
         }
-        Spacer(Modifier.height(132.dp))
+        Spacer(Modifier.height(dockOverlayHeightDp().dp + 24.dp))
     }
 }
 
@@ -218,7 +219,10 @@ private fun SettingsSubScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 148.dp),
+            .padding(
+                start = 20.dp, end = 20.dp, top = 16.dp,
+                bottom = dockOverlayHeightDp().dp + 24.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(

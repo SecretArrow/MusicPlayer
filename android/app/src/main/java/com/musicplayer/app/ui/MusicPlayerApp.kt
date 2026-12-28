@@ -2,6 +2,7 @@ package com.musicplayer.app.ui
 
 import android.Manifest
 import android.os.Build
+import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.musicplayer.app.ui.navigation.MusicPlayerNav
 import com.musicplayer.app.ui.theme.AmbientBackground
@@ -53,6 +57,24 @@ private val notificationPermissions: Array<String> =
 @Composable
 fun MusicPlayerApp(viewModel: PlayerViewModel = viewModel()) {
     val theme = ThemeManager.currentTheme
+
+    // Status/nav bar icon contrast follows the APP theme, not the system
+    // dark/light setting: a dark player theme gets white system-bar icons
+    // even on a light-mode device (the inverse for light themes). Without
+    // this, enableEdgeToEdge() kept the system's light-mode dark-gray icons,
+    // which vanished over the app's near-black background.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        val window = (view.context as? android.app.Activity)?.window ?: run {
+            // Contexts that are not an Activity (e.g. previews) have no window.
+            null
+        }
+        window?.let { w ->
+            val controller = WindowCompat.getInsetsController(w, view)
+            controller.isAppearanceLightStatusBars = !theme.dark
+            controller.isAppearanceLightNavigationBars = !theme.dark
+        }
+    }
 
     // Best-effort notification permission on 13+. Non-gating: denying it
     // only hides the media notification; playback and the app are unaffected.

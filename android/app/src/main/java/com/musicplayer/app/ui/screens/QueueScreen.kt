@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /**
@@ -101,7 +102,10 @@ fun QueueScreen(viewModel: PlayerViewModel) {
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 148.dp),
+            contentPadding = PaddingValues(
+                start = 12.dp, end = 12.dp, top = 4.dp,
+                bottom = (dockOverlayHeightDp() + 24f).dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             itemsIndexed(queue.ids, key = { _, id -> id }) { index, trackId ->

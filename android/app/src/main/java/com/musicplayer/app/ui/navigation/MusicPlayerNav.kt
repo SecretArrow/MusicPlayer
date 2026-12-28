@@ -38,9 +38,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -87,6 +91,35 @@ private data class BottomDestination(
     val icon: ImageVector,
 )
 
+/**
+ * Height (px) of the floating dock column (mini player + dock, WITHOUT the
+ * system navigation bar — that is handled by navigationBarsPadding on the
+ * same column). Measured live in [MusicPlayerNav] and read by screens so
+ * their scrollable content can pad past the overlay exactly, instead of a
+ * hardcoded guess that let the last rows slide under the dock.
+ */
+object OverlayMetrics {
+    // Compose state so screens reading the value recompose when the dock
+    // is first measured (or its height changes with the mini player).
+    var dockColumnHeightPx by mutableStateOf(0)
+        private set
+
+    fun update(px: Int) {
+        dockColumnHeightPx = px
+    }
+}
+
+/**
+ * Convenience: current dock-column height in dp (0 before first measure).
+ * Screens read this INSIDE composition so a dock-size change recomposes them.
+ */
+@Composable
+fun dockOverlayHeightDp(): Float {
+    val px = OverlayMetrics.dockColumnHeightPx  // observe via recomposition reads
+    val density = LocalDensity.current
+    return with(density) { px.toDp().value }
+}
+
 // Tab order: Home → Library → Player → Queue → Settings. Library before
 // Player because browsing/picking a track is the entry point to playback;
 // placing Player first when nothing is loaded yet felt dead on cold start.
@@ -118,19 +151,15 @@ fun MusicPlayerNav(
     val ambientOn = AmbientManager.current != AmbientStyle.OFF
 
     // Floating dock: content fills the whole screen; the dock (and the mini
-    // player above it) overlays it with generous margins. Inner padding is
-    // passed through so lazy lists can scroll their last items out from
-    // under the dock.
+    // player above it) overlays it with generous margins. The dock column's
+    // measured height is published to [OverlayMetrics]; screens turn it into
+    // bottom content padding so their last rows clear the overlay.
     Scaffold(
         containerColor = if (ambientOn) Color.Transparent
         else MaterialTheme.colorScheme.background,
         bottomBar = {},
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding() * 0f),
-        ) {
+    ) { _ ->
+        Box(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.fillMaxSize()) {
                 NavHost(
                     navController = navController,
@@ -207,10 +236,15 @@ fun MusicPlayerNav(
             }
 
             // Dock column: mini player + icon dock, floating above content.
+            // onSizeChanged publishes the real overlay height (mini player
+            // + dock + gaps + margins) so scrollable screens can pad past
+            // it exactly; navigationBarsPadding keeps it above the gesture
+            // bar, so the measured height already includes that clearance.
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .onSizeChanged { size -> OverlayMetrics.update(size.height) }
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

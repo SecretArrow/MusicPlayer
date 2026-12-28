@@ -63,6 +63,7 @@ import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.theme.ThemeCoverArt
 import com.musicplayer.app.ui.theme.AmbientManager
 import com.musicplayer.app.ui.theme.AmbientStyle
+import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.ThemeLayout
 import com.musicplayer.app.ui.theme.fontFamily
@@ -100,7 +101,11 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 if (ambientOn) Color.Transparent
                 else MaterialTheme.colorScheme.background,
             )
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 24.dp)
+            // Keep the bottom controls clear of the floating dock; the
+            // layouts distribute leftover space via weight() so this just
+            // shrinks the flexible gaps instead of clipping anything.
+            .padding(bottom = dockOverlayHeightDp().dp + 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Header — the Cyber layout swaps the caption for terminal chrome.
