@@ -47,6 +47,10 @@ import com.musicplayer.app.viewmodel.ImportProgress
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.cardCornerRadius
 import com.musicplayer.app.ui.theme.coverShape
+import com.musicplayer.app.ui.theme.glassContainerColor
+import com.musicplayer.app.ui.theme.glassRim
+import com.musicplayer.app.ui.theme.GlassManager
+import com.musicplayer.app.ui.theme.GlassStrength
 
 /** Formats seconds as `m:ss` for the progress and duration labels. */
 internal fun formatSeconds(seconds: Float): String {
@@ -58,9 +62,10 @@ internal fun formatSeconds(seconds: Float): String {
 }
 
 /**
- * Hairline (1dp) border in the theme's `outlineVariant` — the signature of
- * the flat-panel look: surfaces get their edge definition from a crisp
- * border, never from drop shadows.
+ * Hairline (1dp) border — the signature of the flat-panel look: opaque
+ * surfaces get their edge definition from a crisp border, never from drop
+ * shadows. Glass mode swaps this for the brighter [glassRim] via the glass
+ * components.
  */
 @Composable
 internal fun Modifier.hairlineBorder(shape: RoundedCornerShape): Modifier =
@@ -80,7 +85,7 @@ internal fun PillTabRow(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
-    val track = MaterialTheme.colorScheme.surfaceContainerLow
+    val track = glassContainerColor(MaterialTheme.colorScheme.surfaceContainerLow)
     val segment = MaterialTheme.colorScheme.surfaceContainerHigh
 
     Row(
@@ -88,7 +93,7 @@ internal fun PillTabRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
             .background(track)
-            .hairlineBorder(RoundedCornerShape(999.dp))
+            .hairlineGlassBorder(RoundedCornerShape(999.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -103,7 +108,12 @@ internal fun PillTabRow(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (selected) accent else segment.copy(alpha = if (selected) 1f else 0.55f))
+                    .background(
+                        if (selected) accent
+                        else glassContainerColor(segment).copy(
+                            alpha = if (GlassManager.current == GlassStrength.OFF) 0.55f else 0.75f,
+                        ),
+                    )
                     .clickable { onSelect(index) }
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center,
@@ -121,6 +131,11 @@ internal fun PillTabRow(
     }
 }
 
+/** Glass-aware hairline: bright glass rim while glass mode is on. */
+@Composable
+internal fun Modifier.hairlineGlassBorder(shape: RoundedCornerShape): Modifier =
+    border(width = 1.dp, color = glassRim(), shape = shape)
+
 /**
  * Round icon button used in headers and toolbars: 36dp circle on the card
  * surface with a hairline ring, quiet by default, accent when active.
@@ -136,7 +151,7 @@ internal fun PillIconButton(
     val accent = MaterialTheme.colorScheme.primary
     val bg by animateColorAsState(
         targetValue = if (active) accent.copy(alpha = 0.16f)
-        else MaterialTheme.colorScheme.surfaceContainerLow,
+        else glassContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
         animationSpec = tween(180),
         label = "pillBg",
     )
@@ -146,7 +161,7 @@ internal fun PillIconButton(
             .size(38.dp)
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .hairlineBorder(RoundedCornerShape(999.dp))
+            .hairlineGlassBorder(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -251,8 +266,8 @@ internal fun ImportStatusBar(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = glassContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, glassRim()),
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -319,6 +334,8 @@ internal fun ImportStatusBar(
  * long-press actions): gradient cover, title, artist, duration and a like
  * button. The current track is marked by a 2dp accent bar on the row's
  * leading edge instead of a background wash — quieter and unmistakable.
+ * In VIVID glass mode each row also gets a faint frosted chip so the list
+ * reads as glass over the backdrop.
  */
 @Composable
 internal fun TrackRowItem(
@@ -332,10 +349,21 @@ internal fun TrackRowItem(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val vividGlass = GlassManager.current == GlassStrength.VIVID
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (vividGlass) {
+                    Modifier.background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.22f),
+                        RoundedCornerShape(14.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

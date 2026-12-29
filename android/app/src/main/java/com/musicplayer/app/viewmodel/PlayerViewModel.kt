@@ -36,8 +36,11 @@ import com.musicplayer.app.media.NativeEqMapper
 import com.musicplayer.app.media.SharedLibraryState
 import com.musicplayer.app.ui.theme.AmbientManager
 import com.musicplayer.app.ui.theme.AmbientStyle
+import com.musicplayer.app.ui.theme.GlassManager
+import com.musicplayer.app.ui.theme.GlassStrength
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.ambientStyleByKey
+import com.musicplayer.app.ui.theme.glassStrengthByKey
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -122,6 +125,7 @@ private data class PlaybackPrefs(
     val crossfade: Boolean = false,
     val audioQuality: String = "high",
     val ambientStyle: String = "OFF",
+    val glassStrength: String = "SUBTLE",
 )
 
 private val Context.playbackPrefs by preferencesDataStore(name = "player_playback_prefs")
@@ -132,6 +136,7 @@ private object PlaybackPrefsStore {
     private val KEY_CROSSFADE = booleanPreferencesKey("crossfade_enabled")
     private val KEY_QUALITY = stringPreferencesKey("audio_quality")
     private val KEY_AMBIENT = stringPreferencesKey("ambient_style")
+    private val KEY_GLASS = stringPreferencesKey("glass_strength")
 
     suspend fun read(context: Context): PlaybackPrefs {
         val prefs = context.playbackPrefs.data.first()
@@ -141,6 +146,7 @@ private object PlaybackPrefsStore {
             crossfade = prefs[KEY_CROSSFADE] ?: false,
             audioQuality = prefs[KEY_QUALITY] ?: "high",
             ambientStyle = prefs[KEY_AMBIENT] ?: "OFF",
+            glassStrength = prefs[KEY_GLASS] ?: "SUBTLE",
         )
     }
 
@@ -162,6 +168,10 @@ private object PlaybackPrefsStore {
 
     suspend fun saveAmbientStyle(context: Context, style: String) {
         context.playbackPrefs.edit { it[KEY_AMBIENT] = style }
+    }
+
+    suspend fun saveGlassStrength(context: Context, strength: String) {
+        context.playbackPrefs.edit { it[KEY_GLASS] = strength }
     }
 }
 
@@ -227,6 +237,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Ambient background style key (see AmbientManager); OFF = disabled. */
     private val _ambientStyle = MutableStateFlow(AmbientStyle.OFF.name)
     val ambientStyle: StateFlow<String> = _ambientStyle.asStateFlow()
+
+    /** Glass panel strength key (see GlassManager); OFF = flat opaque panels. */
+    private val _glassStrength = MutableStateFlow(GlassStrength.SUBTLE.name)
+    val glassStrength: StateFlow<String> = _glassStrength.asStateFlow()
 
     /** One whitelisted import folder: persisted URI key + display label. */
     private val _importFolders = MutableStateFlow<List<ImportFolderRef>>(emptyList())
@@ -647,6 +661,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _ambientStyle.value = style.name
         AmbientManager.set(style)
         viewModelScope.launch { PlaybackPrefsStore.saveAmbientStyle(appContext, style.name) }
+    }
+
+    /**
+     * Switches the glass panel strength (OFF disables it). Applies to
+     * [GlassManager] immediately — same pattern as [setAmbientStyle] — and
+     * persists the key so the choice survives restarts.
+     */
+    fun setGlassStrength(strength: GlassStrength) {
+        _glassStrength.value = strength.name
+        GlassManager.set(strength)
+        viewModelScope.launch { PlaybackPrefsStore.saveGlassStrength(appContext, strength.name) }
     }
 
     // ---------------------------------------------------------- equalizer
@@ -1269,6 +1294,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _audioQuality.value = prefs.audioQuality
         _ambientStyle.value = prefs.ambientStyle
         AmbientManager.set(ambientStyleByKey(prefs.ambientStyle))
+        _glassStrength.value = prefs.glassStrength
+        GlassManager.set(glassStrengthByKey(prefs.glassStrength))
 
         // Push the restored EQ + volume + crossfade: EqBus feeds the
         // service's RealEqEffect, CrossfadeBus the service's CrossfadeEngine,

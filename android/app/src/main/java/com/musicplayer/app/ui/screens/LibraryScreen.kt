@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Playlist
 import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
+import com.musicplayer.app.ui.theme.GlassManager
+import com.musicplayer.app.ui.theme.GlassStrength
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 private val LIBRARY_TABS = listOf("Tracks", "Albums", "Artists", "Genres", "Playlists")
@@ -335,12 +337,17 @@ private fun LibraryTrackRow(
     onLongClick: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val vividGlass = GlassManager.current == GlassStrength.VIVID
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(
-                if (isCurrent) accent.copy(alpha = 0.10f) else Color.Transparent,
+                when {
+                    isCurrent -> accent.copy(alpha = 0.10f)
+                    vividGlass -> MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
+                    else -> Color.Transparent
+                },
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -778,15 +785,16 @@ private fun PlaylistDetailScreen(
             itemsIndexed(playlistIds, key = { _, id -> id }) { index, trackId ->
                 val track = viewModel.trackById(trackId) ?: return@itemsIndexed
                 val isCurrent = trackId == currentTrackId
+                val vividGlass = GlassManager.current == GlassStrength.VIVID
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(
-                            if (isCurrent) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-                            } else {
-                                Color.Transparent
+                            when {
+                                isCurrent -> MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+                                vividGlass -> MaterialTheme.colorScheme.surface.copy(alpha = 0.22f)
+                                else -> Color.Transparent
                             },
                         )
                         .clickable { viewModel.playTrack(trackId, playlistIds) }

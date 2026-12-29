@@ -2,9 +2,7 @@ package com.musicplayer.app.ui.navigation
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -67,8 +64,8 @@ import com.musicplayer.app.ui.screens.PlaybackSettingsScreen
 import com.musicplayer.app.ui.screens.PlayerScreen
 import com.musicplayer.app.ui.screens.QueueScreen
 import com.musicplayer.app.ui.screens.SettingsScreen
-import com.musicplayer.app.ui.theme.AmbientManager
-import com.musicplayer.app.ui.theme.AmbientStyle
+import com.musicplayer.app.ui.theme.backdropActive
+import com.musicplayer.app.ui.theme.glassPanel
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /** Route names — home, player, library, queue, settings + settings sub-pages. */
@@ -145,10 +142,9 @@ fun MusicPlayerNav(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // While the ambient background runs, the scaffold (and the nav bar)
-    // turn translucent so the animated art shows through from the root layer
-    // beneath everything.
-    val ambientOn = AmbientManager.current != AmbientStyle.OFF
+    // While any backdrop layer runs (ambient art or glass), the scaffold
+    // turns translucent so it shows through from the root layer beneath.
+    val ambientOn = backdropActive()
 
     // Floating dock: content fills the whole screen; the dock (and the mini
     // player above it) overlays it with generous margins. The dock column's
@@ -274,20 +270,17 @@ private fun FloatingDock(
     currentRoute: String?,
     onSelect: (String) -> Unit,
 ) {
-    val dockColor = if (AmbientManager.current != AmbientStyle.OFF) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    // Glass pane when glass mode is on; the solid flat panel otherwise.
+    // glassPanel adds the full treatment: top-lit translucent fill, sheen,
+    // bright rim and a soft shadow lifting the pane off the backdrop.
+    val dockShape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(dockColor)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant,
-                shape = RoundedCornerShape(999.dp),
+            .glassPanel(
+                shape = dockShape,
+                fill = MaterialTheme.colorScheme.surfaceContainerHigh,
+                elevation = 14.dp,
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -357,11 +350,14 @@ private fun MiniPlayerBar(viewModel: PlayerViewModel, onOpenPlayer: () -> Unit) 
     val isPlaying by viewModel.isPlaying.collectAsState()
     val current = track ?: return
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .glassPanel(
+                shape = RoundedCornerShape(20.dp),
+                fill = MaterialTheme.colorScheme.surfaceContainerHigh,
+                elevation = 10.dp,
+            ),
     ) {
         Row(
             modifier = Modifier

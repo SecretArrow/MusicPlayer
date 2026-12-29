@@ -61,8 +61,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.theme.ThemeCoverArt
-import com.musicplayer.app.ui.theme.AmbientManager
-import com.musicplayer.app.ui.theme.AmbientStyle
+import com.musicplayer.app.ui.theme.backdropActive
+import com.musicplayer.app.ui.theme.glassContainerColor
+import com.musicplayer.app.ui.theme.glassRim
 import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.ThemeLayout
@@ -90,15 +91,15 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
     val likedIds by viewModel.likedIds.collectAsState()
     val layout = ThemeManager.currentTheme.layout
 
-    // While the ambient background runs, the screen lets the animated art
-    // through instead of painting an opaque theme background.
-    val ambientOn = AmbientManager.current != AmbientStyle.OFF
+    // While any backdrop layer runs (ambient art or glass), the screen lets
+    // it through instead of painting an opaque theme background.
+    val backdropOn = backdropActive()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                if (ambientOn) Color.Transparent
+                if (backdropOn) Color.Transparent
                 else MaterialTheme.colorScheme.background,
             )
             .padding(horizontal = 24.dp)
@@ -119,10 +120,10 @@ fun PlayerScreen(viewModel: PlayerViewModel, onClose: () -> Unit) {
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .background(glassContainerColor(MaterialTheme.colorScheme.surfaceContainerLow))
                     .border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = glassRim(),
                         shape = RoundedCornerShape(999.dp),
                     )
                     .clickable(onClick = onClose),
@@ -830,11 +831,11 @@ private fun ToggleIconButton(
             .clip(CircleShape)
             .background(
                 if (active) accent.copy(alpha = 0.14f)
-                else MaterialTheme.colorScheme.surfaceContainerLow,
+                else glassContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
             )
             .border(
                 width = 1.dp,
-                color = if (active) accent else MaterialTheme.colorScheme.outlineVariant,
+                color = if (active) accent else glassRim(),
                 shape = CircleShape,
             )
             .clickable(onClick = onClick),

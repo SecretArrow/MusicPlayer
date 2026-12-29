@@ -23,7 +23,11 @@ import com.musicplayer.app.ui.navigation.MusicPlayerNav
 import com.musicplayer.app.ui.theme.AmbientBackground
 import com.musicplayer.app.ui.theme.AmbientManager
 import com.musicplayer.app.ui.theme.AmbientStyle
+import com.musicplayer.app.ui.theme.GlassBackdrop
+import com.musicplayer.app.ui.theme.GlassManager
+import com.musicplayer.app.ui.theme.GlassStrength
 import com.musicplayer.app.ui.theme.ThemeManager
+import com.musicplayer.app.ui.theme.backdropActive
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /**
@@ -89,18 +93,26 @@ fun MusicPlayerApp(viewModel: PlayerViewModel = viewModel()) {
     }
 
     ThemeManager.applyTheme(theme) {
-        // Ambient animated background (optional, off by default): sits behind
-        // every screen; the surfaces above turn translucent while it is on so
-        // the art shows through. Reading AmbientManager.current here
-        // subscribes this composition to style changes.
+        // Backdrop layering. Two independent optional art layers sit behind
+        // every screen: the animated ambient canvas and the static glass
+        // backdrop. While EITHER is active, the root surfaces turn
+        // translucent so the art shows through the glass panels. Reading
+        // the managers' state here subscribes this composition to changes.
         val ambient = AmbientManager.current
+        val glass = GlassManager.current
         Box(modifier = Modifier.fillMaxSize()) {
+            // Static glass base first (background + soft blobs), then the
+            // animated ambient canvas above it — combining both layers the
+            // particles drift over the glass-tinted blobs.
+            if (glass != GlassStrength.OFF) {
+                GlassBackdrop(modifier = Modifier.fillMaxSize())
+            }
             if (ambient != AmbientStyle.OFF) {
                 AmbientBackground(modifier = Modifier.fillMaxSize())
             }
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = if (ambient != AmbientStyle.OFF) Color.Transparent
+                color = if (backdropActive()) Color.Transparent
                 else MaterialTheme.colorScheme.background,
             ) {
                 // statusBarsPadding keeps every screen below the system

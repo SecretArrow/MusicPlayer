@@ -261,10 +261,22 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
     let top = h - bar_h; // player-bar top edge
     let active = *s.view.read();
 
+    // Frosted chrome: the sidebar and player bar are translucent so the
+    // accent glow blobs from the shared background drift through them —
+    // the desktop twin of the Android glass panels. Dark themes get a
+    // faint white rim on the panel edge (light catching the glass); light
+    // themes keep the theme border.
+    let glass_surface = with_alpha(surface, 0.90);
+    let rim = if t.dark {
+        with_alpha(Color::WHITE, 0.10)
+    } else {
+        border
+    };
+
     // ---------- sidebar ----------
     let sidebar_w = metrics::SIDEBAR_W;
-    p.fill_rect(Rect::new(0.0, 0.0, sidebar_w, top), surface);
-    p.fill_rect(Rect::new(sidebar_w - 1.0, 0.0, sidebar_w, top), border);
+    p.fill_rect(Rect::new(0.0, 0.0, sidebar_w, top), glass_surface);
+    p.fill_rect(Rect::new(sidebar_w - 1.0, 0.0, sidebar_w, top), rim);
     p.text(FontFamily::SansBold, 24.0, 42.0, "MusicPlayer", 18.0, text);
 
     let row_h = metrics::NAV_ROW_H;
@@ -367,8 +379,8 @@ pub fn render(p: &mut Painter, t: &Theme, s: &AppState, w: f64, h: f64) -> Vec<H
     }
 
     // ---------- bottom player bar ----------
-    p.fill_rect(Rect::new(0.0, top, w, h), surface);
-    p.fill_rect(Rect::new(0.0, top, w, top + 1.0), border);
+    p.fill_rect(Rect::new(0.0, top, w, h), glass_surface);
+    p.fill_rect(Rect::new(0.0, top, w, top + 1.0), rim);
     // seek strip across the top of the bar
     zones.extend(draw_progress(
         p,
@@ -461,10 +473,18 @@ fn draw_eq_overlay(p: &mut Painter, t: &Theme, s: &AppState, w: f64, _h: f64) ->
     let panel_y = 60.0;
     let panel_h = 380.0_f64.min(_h - 80.0);
     let panel = Rect::new(panel_x, panel_y, panel_x + panel_w, panel_y + panel_h);
-    let bg = with_alpha(t.surface_color(), 0.97);
+    let bg = with_alpha(t.surface_color(), 0.92);
     p.fill_rrect(panel, 14.0, bg);
     let panel_stroke = RoundedRect::from_rect(panel, 14.0);
-    p.stroke(&panel_stroke, 1.0, t.border_color());
+    p.stroke(
+        &panel_stroke,
+        1.0,
+        if t.dark {
+            with_alpha(Color::WHITE, 0.10)
+        } else {
+            t.border_color()
+        },
+    );
 
     let eq = s.eq.read();
     let text = t.text_color();

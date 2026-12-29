@@ -338,16 +338,24 @@ impl Ui {
         let mut p = painter::Painter::new(scene, &self.fonts, Affine::scale(scale));
 
         // Background wash — glass gets its aurora gradient, everyone else a
-        // subtle vertical fade of the theme background.
+        // subtle vertical fade of the theme background. Every default-layout
+        // background also carries soft accent glow blobs so the translucent
+        // chrome panels (sidebar, player bar, overlays) read as frosted glass
+        // with color drifting behind them instead of flat dark fills.
         match theme.layout {
             Layout::Glass => layouts::glass::paint_background(&mut p, theme, w, h),
             Layout::Focus => layouts::focus::paint_background(&mut p, theme, w, h),
             Layout::Cyber => layouts::cyber::paint_background(&mut p, theme, w, h),
             _ => {
                 let bg = theme.background_color();
-                let bg2 = painter::with_alpha(bg, 0.0);
                 p.fill_gradient_v(Rect::new(0.0, 0.0, w, h), theme.surface_color(), bg, 0.0);
-                let _ = bg2;
+                // Glass backdrop blobs — three accent glows in a diagonal
+                // composition; the panels above are translucent, so these
+                // shine through as gentle color drift.
+                let accent = theme.accent_color();
+                p.glow_blob(w * 0.16, h * 0.12, (w + h) * 0.22, accent, 0.20);
+                p.glow_blob(w * 0.88, h * 0.72, (w + h) * 0.28, accent, 0.15);
+                p.glow_blob(w * 0.55, h * 0.98, (w + h) * 0.20, accent, 0.10);
             }
         }
 

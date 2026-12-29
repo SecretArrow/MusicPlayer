@@ -53,6 +53,8 @@ import com.musicplayer.app.data.Track
 import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.cardCornerRadius
+import com.musicplayer.app.ui.theme.glassContainerColor
+import com.musicplayer.app.ui.theme.glassRim
 import com.musicplayer.app.viewmodel.PlayerViewModel
 import java.util.Calendar
 
@@ -275,8 +277,8 @@ private fun EmptyLibraryCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = glassContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
+        border = androidx.compose.foundation.BorderStroke(1.dp, glassRim()),
     ) {
         Column(
             modifier = Modifier.padding(28.dp),

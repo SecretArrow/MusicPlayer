@@ -76,9 +76,13 @@ import com.musicplayer.app.data.EqPresets
 import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.ui.theme.BuiltInThemes
+import com.musicplayer.app.ui.theme.GlassStrength
 import com.musicplayer.app.ui.theme.PlayerTheme
 import com.musicplayer.app.ui.theme.ThemeManager
 import com.musicplayer.app.ui.theme.ambientStyleByKey
+import com.musicplayer.app.ui.theme.glassContainerColor
+import com.musicplayer.app.ui.theme.glassRim
+import com.musicplayer.app.ui.theme.glassStrengthByKey
 import com.musicplayer.app.ui.theme.cardCornerRadius
 import com.musicplayer.app.ui.theme.coverShape
 import com.musicplayer.app.viewmodel.PlayerViewModel
@@ -160,8 +164,8 @@ private fun SettingsEntryRow(entry: SettingsEntry, onClick: () -> Unit) {
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = glassContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, glassRim()),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -279,6 +283,30 @@ fun AppearanceSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Glass & transparency",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "Frosted translucent panels — the floating dock, mini player, " +
+                "cards and controls let the backdrop glow through. Vivid goes " +
+                "clearer and tints the panes with the theme accent.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        val glass by viewModel.glassStrength.collectAsState()
+        SettingDropdown(
+            options = GlassStrength.entries,
+            selected = glassStrengthByKey(glass),
+            label = { it.label },
+            onSelect = { viewModel.setGlassStrength(it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             text = "Animated background",
@@ -690,7 +718,7 @@ private fun ThemeCard(theme: PlayerTheme, selected: Boolean, onSelect: () -> Uni
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .background(glassContainerColor(MaterialTheme.colorScheme.surface))
             .border(
                 BorderStroke(if (selected) 2.dp else 1.dp, borderColor),
                 RoundedCornerShape(14.dp),
@@ -769,9 +797,9 @@ private fun <T> SettingDropdown(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surface)
+                .background(glassContainerColor(MaterialTheme.colorScheme.surface))
                 .border(
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    BorderStroke(1.dp, glassRim()),
                     RoundedCornerShape(10.dp),
                 )
                 .clickable { expanded = true }

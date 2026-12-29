@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
+import com.musicplayer.app.ui.theme.GlassManager
+import com.musicplayer.app.ui.theme.GlassStrength
 import com.musicplayer.app.viewmodel.PlayerViewModel
 
 /**
@@ -146,10 +148,21 @@ private fun QueueRow(
     onToggleLike: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
+    val vividGlass = GlassManager.current == GlassStrength.VIVID
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
+            .then(
+                if (vividGlass) {
+                    Modifier.background(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.22f),
+                        RoundedCornerShape(14.dp),
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
