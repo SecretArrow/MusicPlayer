@@ -127,12 +127,19 @@ private fun sheenAlpha(dark: Boolean, strength: GlassStrength): Float = when (st
  *  upper half → bright rim → the caller's content.
  *
  * While OFF it degrades to the flat look: opaque fill + hairline border.
+ *
+ * [opaque] keeps the glass styling (sheen, bright rim, soft shadow) but
+ * forces the fill to full alpha. Used by the floating dock and the mini
+ * player: frosted translucency let scrolled titles bleed through behind
+ * their icons/text, which the user rejected as distracting — those two
+ * surfaces must stay solid in every glass mode.
  */
 @Composable
 fun Modifier.glassPanel(
     shape: Shape,
     fill: Color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow,
     elevation: Dp = 8.dp,
+    opaque: Boolean = false,
 ): Modifier {
     val strength = GlassManager.current
     val dark = ThemeManager.currentTheme.dark
@@ -145,6 +152,8 @@ fun Modifier.glassPanel(
             .border(1.dp, glassRim(), shape)
     }
 
+    // Opaque surfaces keep the glass chrome but never turn translucent.
+    val fillAlpha = if (opaque) 1f else strength.fillAlpha()
     val rim = glassRim()
     val sheen = sheenAlpha(dark, strength)
     // VIVID adds a faint accent wash so panes pick up the theme's color.
@@ -170,10 +179,11 @@ fun Modifier.glassPanel(
         )
         .clip(shape)
         .drawBehind {
-            // 1. Vertical translucent fill — slightly brighter at the top.
+            // 1. Vertical fill — slightly brighter at the top; full alpha on
+            //    opaque surfaces (dock / mini player), frosted otherwise.
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(fillTop.copy(alpha = strength.fillAlpha()), fill.copy(alpha = strength.fillAlpha())),
+                    colors = listOf(fillTop.copy(alpha = fillAlpha), fill.copy(alpha = fillAlpha)),
                 ),
             )
             // 2. Accent wash (VIVID) — pane picks up the theme color.

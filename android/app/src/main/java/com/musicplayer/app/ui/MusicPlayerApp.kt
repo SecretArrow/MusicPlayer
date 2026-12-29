@@ -5,14 +5,20 @@ import android.os.Build
 import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
@@ -125,6 +131,23 @@ fun MusicPlayerApp(viewModel: PlayerViewModel = viewModel()) {
                     MusicPlayerNav(viewModel = viewModel)
                 }
             }
+
+            // Solid base behind the SYSTEM navigation bar. Edge-to-edge lets
+            // the glass backdrop / ambient art (and scrolled content) run
+            // behind the system back/home/recents buttons, which reads as a
+            // "transparent" nav bar — text bleeding around the keys is
+            // distracting. This strip pins the opaque theme background over
+            // exactly that inset region on EVERY screen, glass and ambient
+            // on or off. Works on API 23-35+: on Android 15+ the
+            // window.navigationBarColor API is ignored, so an in-layout strip
+            // is the only reliable way to keep the bar solid.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .windowInsetsBottomHeight(WindowInsets.navigationBars)
+                    .background(MaterialTheme.colorScheme.background),
+            )
         }
     }
 }

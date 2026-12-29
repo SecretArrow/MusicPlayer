@@ -271,8 +271,10 @@ private fun FloatingDock(
     onSelect: (String) -> Unit,
 ) {
     // Glass pane when glass mode is on; the solid flat panel otherwise.
-    // glassPanel adds the full treatment: top-lit translucent fill, sheen,
-    // bright rim and a soft shadow lifting the pane off the backdrop.
+    // glassPanel adds the full treatment: top-lit fill, sheen, bright rim and
+    // a soft shadow lifting the pane off the backdrop. opaque = true keeps
+    // that styling but pins the fill to full alpha — scrolled titles must
+    // never bleed through the dock (user-visible glitch in frosted mode).
     val dockShape = RoundedCornerShape(999.dp)
     Row(
         modifier = Modifier
@@ -281,6 +283,7 @@ private fun FloatingDock(
                 shape = dockShape,
                 fill = MaterialTheme.colorScheme.surfaceContainerHigh,
                 elevation = 14.dp,
+                opaque = true,
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
@@ -343,7 +346,7 @@ private fun NavHostController.navigateSingleTop(route: String) {
     }
 }
 
-/** Compact persistent player above the bottom bar. */
+/** Compact persistent player above the bottom bar — always solid. */
 @Composable
 private fun MiniPlayerBar(viewModel: PlayerViewModel, onOpenPlayer: () -> Unit) {
     val track by viewModel.currentTrack.collectAsState()
@@ -357,6 +360,10 @@ private fun MiniPlayerBar(viewModel: PlayerViewModel, onOpenPlayer: () -> Unit) 
                 shape = RoundedCornerShape(20.dp),
                 fill = MaterialTheme.colorScheme.surfaceContainerHigh,
                 elevation = 10.dp,
+                // Opaque fill on purpose (same rule as the dock): titles
+                // scrolling underneath must never show through the mini
+                // player, in any glass mode.
+                opaque = true,
             ),
     ) {
         Row(
