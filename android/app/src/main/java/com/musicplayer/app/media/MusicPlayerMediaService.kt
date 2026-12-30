@@ -51,6 +51,25 @@ class MusicPlayerMediaService : MediaLibraryService() {
     /** Scope for the EqBus collector — cancelled in [onDestroy]. */
     private val eqScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    /**
+     * Last search results per query, shared by the two-phase Auto search
+     * flow ([onSearch] fills it, [onGetSearchResult] pages it). Tiny by
+     * design — one entry per active query, capped by the search limit.
+     */
+    private val searchCache = LinkedHashMap<String, List<MediaItem>>()
+
+    /**
+     * Runs a car/voice query against the real library through the settings
+     * gates: master switch off or voice search off → no results, so the head
+     * unit and the assistant fall through instead of playing something
+     * arbitrary.
+     */
+    private fun runCarSearch(query: String): List<MediaItem> {
+        val settings = AutoSettingsManager.current
+        if (!settings.enabled || !settings.voiceSearch) return emptyList()
+        return MediaLibraryTree.search(SharedLibraryState, query, settings = settings)
+    }
+
     /** Builds the audio-attributes-matched player used for crossfades. */
     fun buildFadePlayer(audioAttributes: AudioAttributes): ExoPlayer =
         ExoPlayer.Builder(this)
@@ -249,28 +268,78 @@ class MusicPlayerMediaService : MediaLibraryService() {
             }
 
             /**
-             * Android Auto voice search ("play <query> in MusicPlayer").
-             * Matches the real library by title / artist / album, best match
-             * first; honors the master switch and the voice-search toggle —
-             * disabled returns an empty result so the assistant falls through
-             * to other apps instead of playing something arbitrary.
+             * Android Auto search flow, phase 1 — the car's search box (and
+             * assistant result lists) open with browser.search(query). We run
+             * the match eagerly, cache it and notify the result count; the
+             * head unit then pages through onGetSearchResult. Honors the
+             * master switch and the voice-search toggle.
              */
-            override fun onMediaSearch(
+            override fun onSearch(
                 session: MediaLibrarySession,
                 browser: MediaSession.ControllerInfo,
                 query: String,
                 params: LibraryParams?,
-            ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-                val settings = AutoSettingsManager.current
-                val results = if (settings.enabled && settings.voiceSearch) {
-                    MediaLibraryTree.search(SharedLibraryState, query, settings = settings)
+            ): ListenableFuture<LibraryResult<Void>> {
+                val results = runCarSearch(query)
+                if (results.isEmpty()) {
+                    searchCache.remove(query)
                 } else {
-                    emptyList()
+                    searchCache[query] = results
                 }
-                Log.d(TAG, "onMediaSearch query=\"$query\" results=${results.size}")
+                Log.d(TAG, "onSearch query=\"$query\" results=${results.size}")
+                session.notifySearchResultChanged(browser, query, results.size, params)
+                return Futures.immediateFuture(LibraryResult.ofVoid())
+            }
+
+            /** Search flow, phase 2 — serve one page of the cached results. */
+            override fun onGetSearchResult(
+                session: MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                query: String,
+                page: Int,
+                pageSize: Int,
+                params: LibraryParams?,
+            ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+                val cached = searchCache[query] ?: emptyList()
+                val pageItems = applyPaging(cached, page, pageSize)
                 return Futures.immediateFuture(
-                    LibraryResult.ofItemList(ImmutableList.copyOf(results), params)
+                    LibraryResult.ofItemList(ImmutableList.copyOf(pageItems), params)
                 )
+            }
+
+            /**
+             * Hands-free voice commands ("Hey Google, play <query>…") arrive
+             * as setMediaItems whose single mediaId is the RAW QUERY (or with
+             * the query in requestMetadata.searchQuery) when the assistant
+             * has no item to send — the UAMP pattern. Detect that, resolve it
+             * through the same search engine and play the matches; anything
+             * else keeps the default behavior untouched.
+             */
+            override fun onSetMediaItems(
+                mediaSession: MediaSession,
+                controller: MediaSession.ControllerInfo,
+                mediaItems: MutableList<MediaItem>,
+                startIndex: Int,
+                startPositionMs: Long,
+            ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                val first = mediaItems.firstOrNull()
+                val looksLikeQuery = mediaItems.size == 1 && first != null && (
+                    !first.requestMetadata.searchQuery.isNullOrEmpty() ||
+                        SharedLibraryState.tracks.value.none { it.id == first.mediaId }
+                    )
+                if (looksLikeQuery) {
+                    val query = first.requestMetadata.searchQuery ?: first.mediaId
+                    val results = runCarSearch(query)
+                    if (results.isNotEmpty()) {
+                        Log.d(TAG, "onSetMediaItems voice query=\"$query\" → ${results.size} tracks")
+                        return Futures.immediateFuture(
+                            MediaSession.MediaItemsWithStartPosition(results, 0, C.TIME_UNSET)
+                        )
+                    }
+                    // No match: fall through so the default path reports the
+                    // failure to the assistant instead of playing nothing.
+                }
+                return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
             }
         }
 

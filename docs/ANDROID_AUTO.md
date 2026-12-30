@@ -82,7 +82,7 @@ Required permissions:
 | Queue management | ✅ |
 | Shuffle | ✅ |
 | Repeat (off/all/one) | ✅ |
-| Voice-assisted media selection | ✅ (`onMediaSearch` — title/artist/album matching; toggleable in settings) |
+| Voice-assisted media selection | ✅ (`onSearch`/`onGetSearchResult` + `onSetMediaItems` query fallback — title/artist/album matching; toggleable in settings) |
 | Bluetooth media controls | ✅ (via MediaSession) |
 | Lock-screen controls | ✅ (via MediaSession notification) |
 | Connection/disconnection handling | ✅ (MediaSession lifecycle) |
@@ -101,7 +101,7 @@ even when Android Auto cold-starts the service with no UI in the process
 | Android Auto (master switch) | Off → the root is served non-browsable, children return empty and voice search returns nothing; the car skips the app. Phone playback/notification unaffected. |
 | Browse sections (Albums / Artists / Genres / Tracks / Playlists) | Filters which folders appear at the root of the car browse tree. Playlists additionally require ≥1 playlist. |
 | Content style (default / list / grid) | Sends the platform `CONTENT_STYLE_*_HINT` extras on every browsable and playable item (frozen `android.media.browse` contract; unsupported head units ignore it). |
-| Voice search | Gates `onMediaSearch` — off returns an empty result so the assistant falls through to other apps. |
+| Voice search | Gates the car/voice search callbacks — `onSearch`, `onGetSearchResult` and the `onSetMediaItems` raw-query fallback — off returns no results so the assistant falls through to other apps. |
 
 The service loads the same store the ViewModel writes, so phone-side changes
 reach the car without a restart of either process.
@@ -134,9 +134,10 @@ desktop-head-unit
   handles platform integration; Rust handles decoding + queue + EQ). A
   future refactor can replace ExoPlayer's `MediaSource` with a custom one
   that pulls samples from the Rust ring buffer.
-- Android Auto voice search is implemented via `onMediaSearch`
-  (title/artist/album matching over the real library); custom voice
-  intents beyond media search are not implemented.
+- Android Auto voice search is implemented via the Media3 search callbacks
+  (`onSearch` + `onGetSearchResult`, plus the `onSetMediaItems` raw-query
+  fallback for hands-free "play …" commands); custom voice intents beyond
+  media search are not implemented.
 - Artwork on Auto head units is a gradient fallback — the Android UI has no
   embedded-artwork loader yet (desktop decodes embedded covers natively).
 - Genre grouping falls back to `"Music"` on devices where MediaStore's
