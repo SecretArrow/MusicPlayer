@@ -30,6 +30,8 @@ import com.musicplayer.app.data.Persistence
 import com.musicplayer.app.data.Playlist
 import com.musicplayer.app.data.PlaylistRepository
 import com.musicplayer.app.data.Track
+import com.musicplayer.app.media.AutoSettings
+import com.musicplayer.app.media.AutoSettingsManager
 import com.musicplayer.app.media.MusicPlayerMediaService
 import com.musicplayer.app.media.NativeEngine
 import com.musicplayer.app.media.NativeEqMapper
@@ -241,6 +243,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     /** Glass panel strength key (see GlassManager); OFF = flat opaque panels. */
     private val _glassStrength = MutableStateFlow(GlassStrength.SUBTLE.name)
     val glassStrength: StateFlow<String> = _glassStrength.asStateFlow()
+
+    /** Android Auto settings (see AutoSettingsManager) — car browse tree shape. */
+    private val _autoSettings = MutableStateFlow(AutoSettings())
+    val autoSettings: StateFlow<AutoSettings> = _autoSettings.asStateFlow()
 
     /** One whitelisted import folder: persisted URI key + display label. */
     private val _importFolders = MutableStateFlow<List<ImportFolderRef>>(emptyList())
@@ -672,6 +678,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _glassStrength.value = strength.name
         GlassManager.set(strength)
         viewModelScope.launch { PlaybackPrefsStore.saveGlassStrength(appContext, strength.name) }
+    }
+
+    /**
+     * Applies new Android Auto settings: updates the state flow for the
+     * Settings UI, the [AutoSettingsManager] the media service reads live,
+     * and the persisted store so the choice survives restarts (and is
+     * already loaded when Auto cold-starts the service).
+     */
+    fun setAutoSettings(settings: AutoSettings) {
+        _autoSettings.value = settings
+        AutoSettingsManager.set(settings)
+        viewModelScope.launch { AutoSettingsManager.persist(appContext, settings) }
     }
 
     // ---------------------------------------------------------- equalizer
@@ -1296,6 +1314,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         AmbientManager.set(ambientStyleByKey(prefs.ambientStyle))
         _glassStrength.value = prefs.glassStrength
         GlassManager.set(glassStrengthByKey(prefs.glassStrength))
+
+        // Android Auto settings: the service loads them on its own cold
+        // start too; loading here keeps the Settings UI in sync after a
+        // normal app launch (same values, same store).
+        AutoSettingsManager.load(appContext)
+        _autoSettings.value = AutoSettingsManager.current
 
         // Push the restored EQ + volume + crossfade: EqBus feeds the
         // service's RealEqEffect, CrossfadeBus the service's CrossfadeEngine,

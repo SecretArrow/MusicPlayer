@@ -56,6 +56,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.musicplayer.app.ui.screens.AboutSettingsScreen
 import com.musicplayer.app.ui.screens.AppearanceSettingsScreen
+import com.musicplayer.app.ui.screens.AutoSettingsScreen
 import com.musicplayer.app.ui.screens.EqualizerSettingsScreen
 import com.musicplayer.app.ui.screens.HomeScreen
 import com.musicplayer.app.ui.screens.LibraryScreen
@@ -79,6 +80,7 @@ object Routes {
     const val SETTINGS_LIBRARY = "settings/library"
     const val SETTINGS_EQUALIZER = "settings/equalizer"
     const val SETTINGS_PLAYBACK = "settings/playback"
+    const val SETTINGS_AUTO = "settings/auto"
     const val SETTINGS_ABOUT = "settings/about"
 }
 
@@ -191,6 +193,7 @@ fun MusicPlayerNav(
                                     "Library" -> Routes.SETTINGS_LIBRARY
                                     "Equalizer" -> Routes.SETTINGS_EQUALIZER
                                     "Playback" -> Routes.SETTINGS_PLAYBACK
+                                    "Android Auto" -> Routes.SETTINGS_AUTO
                                     "About" -> Routes.SETTINGS_ABOUT
                                     else -> return@SettingsScreen
                                 }
@@ -218,6 +221,12 @@ fun MusicPlayerNav(
                     }
                     composable(Routes.SETTINGS_PLAYBACK) {
                         PlaybackSettingsScreen(
+                            viewModel = viewModel,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.SETTINGS_AUTO) {
+                        AutoSettingsScreen(
                             viewModel = viewModel,
                             onBack = { navController.popBackStack() },
                         )

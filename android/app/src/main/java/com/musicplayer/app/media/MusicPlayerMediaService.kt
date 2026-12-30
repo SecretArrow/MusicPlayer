@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 /**
  * MediaLibraryService — required for Android Auto browsing & playback.
@@ -59,6 +60,15 @@ class MusicPlayerMediaService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Android Auto can start this service directly — with no Activity
+        // ever created, the ViewModel's restore pass never ran, so the Auto
+        // preferences must be loaded HERE, before the first browse callback
+        // can arrive. The read is a tiny DataStore file; doing it
+        // synchronously in onCreate (alongside the ExoPlayer build below)
+        // guarantees [AutoSettingsManager.current] is ready from the very
+        // first onGetLibraryRoot call.
+        runBlocking { AutoSettingsManager.load(applicationContext) }
 
         // Keep-alive notification: swiping the media notification must pause
         // (resumable), not run Player.stop() → STATE_IDLE like Media3's stock
@@ -167,12 +177,17 @@ class MusicPlayerMediaService : MediaLibraryService() {
                 browser: MediaSession.ControllerInfo,
                 params: LibraryParams?,
             ): ListenableFuture<LibraryResult<MediaItem>> {
+                // Master switch: a non-browsable root tells Android Auto the
+                // app has no car content, so it is skipped in the car's app
+                // list. Phone playback and the media notification are
+                // unaffected — only the car browse tree is gated.
+                val settings = AutoSettingsManager.current
                 val root = MediaItem.Builder()
                     .setMediaId(MediaLibraryTree.ROOT_ID)
                     .setMediaMetadata(
                         MediaMetadata.Builder()
                             .setTitle("MusicPlayer")
-                            .setIsBrowsable(true)
+                            .setIsBrowsable(settings.enabled)
                             .setIsPlayable(false)
                             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
                             .build()
@@ -189,11 +204,19 @@ class MusicPlayerMediaService : MediaLibraryService() {
                 pageSize: Int,
                 params: LibraryParams?,
             ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
-                val all = MediaLibraryTree.itemsForParent(
-                    SharedLibraryState,
-                    parentId,
-                    SharedLibraryState.playlists.value,
-                )
+                // Reading the manager (not a cached copy) means a settings
+                // change while browsing is reflected on the next expansion.
+                val settings = AutoSettingsManager.current
+                val all = if (settings.enabled) {
+                    MediaLibraryTree.itemsForParent(
+                        SharedLibraryState,
+                        parentId,
+                        SharedLibraryState.playlists.value,
+                        settings,
+                    )
+                } else {
+                    emptyList()
+                }
                 val items = applyPaging(all, page, pageSize)
                 Log.d(
                     TAG,
@@ -214,6 +237,7 @@ class MusicPlayerMediaService : MediaLibraryService() {
                     SharedLibraryState,
                     mediaId,
                     SharedLibraryState.playlists.value,
+                    AutoSettingsManager.current,
                 )
                 return if (item != null) {
                     Futures.immediateFuture(LibraryResult.ofItem(item, null))
@@ -222,6 +246,31 @@ class MusicPlayerMediaService : MediaLibraryService() {
                         LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE)
                     )
                 }
+            }
+
+            /**
+             * Android Auto voice search ("play <query> in MusicPlayer").
+             * Matches the real library by title / artist / album, best match
+             * first; honors the master switch and the voice-search toggle —
+             * disabled returns an empty result so the assistant falls through
+             * to other apps instead of playing something arbitrary.
+             */
+            override fun onMediaSearch(
+                session: MediaLibrarySession,
+                browser: MediaSession.ControllerInfo,
+                query: String,
+                params: LibraryParams?,
+            ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+                val settings = AutoSettingsManager.current
+                val results = if (settings.enabled && settings.voiceSearch) {
+                    MediaLibraryTree.search(SharedLibraryState, query, settings = settings)
+                } else {
+                    emptyList()
+                }
+                Log.d(TAG, "onMediaSearch query=\"$query\" results=${results.size}")
+                return Futures.immediateFuture(
+                    LibraryResult.ofItemList(ImmutableList.copyOf(results), params)
+                )
             }
         }
 

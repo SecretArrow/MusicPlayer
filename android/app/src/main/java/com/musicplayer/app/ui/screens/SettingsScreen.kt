@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GraphicEq
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicplayer.app.BuildConfig
 import com.musicplayer.app.data.EqPresets
+import com.musicplayer.app.media.AutoContentStyle
 import com.musicplayer.app.ui.navigation.dockOverlayHeightDp
 import com.musicplayer.app.ui.theme.AmbientStyle
 import com.musicplayer.app.ui.theme.BuiltInThemes
@@ -114,6 +116,7 @@ private val settingsEntries = listOf(
     SettingsEntry(Icons.Filled.MusicNote, "Library", "Rescan device, import folders and files"),
     SettingsEntry(Icons.Filled.GraphicEq, "Equalizer", "10 bands, -12…+12 dB, presets"),
     SettingsEntry(Icons.Filled.Tune, "Playback", "Speed, fade transitions, audio quality"),
+    SettingsEntry(Icons.Filled.DirectionsCar, "Android Auto", "Car browsing, sections, layout, voice search"),
     SettingsEntry(Icons.Filled.Info, "About", "Version and app info"),
 )
 
@@ -601,6 +604,120 @@ fun PlaybackSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
                 modifier = Modifier.width(190.dp),
             )
         }
+    }
+}
+
+/** Android Auto page — car browse tree shape, layout hints and voice search. */
+@Composable
+fun AutoSettingsScreen(viewModel: PlayerViewModel, onBack: () -> Unit) {
+    val auto by viewModel.autoSettings.collectAsState()
+
+    SettingsSubScreen(title = "Android Auto", onBack = onBack) {
+        Text(
+            text = "MusicPlayer appears on Android Auto head units through its " +
+                "media library service — the same real library, playlists and " +
+                "playback as on the phone. These settings shape the car screen " +
+                "only; playback from the phone notification is unaffected.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        ToggleRow(
+            label = "Android Auto",
+            description = "Show the library and playback controls on the car screen",
+            checked = auto.enabled,
+            onCheckedChange = { viewModel.setAutoSettings(auto.copy(enabled = it)) },
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Browse sections",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = "Choose which folders appear at the root of the car's browse screen. " +
+                "Playlists also need at least one playlist to exist.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ToggleRow(
+            label = "Albums",
+            description = "Browse the library album by album",
+            checked = auto.showAlbums,
+            onCheckedChange = { viewModel.setAutoSettings(auto.copy(showAlbums = it)) },
+        )
+        ToggleRow(
+            label = "Artists",
+            description = "Browse tracks grouped by artist",
+            checked = auto.showArtists,
+            onCheckedChange = { viewModel.setAutoSettings(auto.copy(showArtists = it)) },
+        )
+        ToggleRow(
+            label = "Genres",
+            description = "Browse tracks grouped by genre",
+            checked = auto.showGenres,
+            onCheckedChange = { viewModel.setAutoSettings(auto.copy(showGenres = it)) },
+        )
+        ToggleRow(
+            label = "Tracks",
+            description = "One flat list of every track",
+            checked = auto.showTracks,
+            onCheckedChange = { viewModel.setAutoSettings(auto.copy(showTracks = it)) },
+        )
+        ToggleRow(
+            label = "Playlists",
+            description = "Your playlists, when any exist",
+            checked = auto.showPlaylists,
+            onCheckedChange = { viewModel.setAutoSettings(auto.copy(showPlaylists = it)) },
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Layout",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Content style",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "Grid shows cover tiles; list is compact. Some head units ignore this hint.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            SettingDropdown(
+                options = AutoContentStyle.entries,
+                selected = auto.contentStyle,
+                label = { it.label },
+                onSelect = { viewModel.setAutoSettings(auto.copy(contentStyle = it)) },
+                modifier = Modifier.width(190.dp),
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "Voice",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        ToggleRow(
+            label = "Voice search",
+            description = "\"Hey Google, play …\" searches this library's tracks by title, artist or album",
+            checked = auto.voiceSearch,
+            onCheckedChange = { viewModel.setAutoSettings(auto.copy(voiceSearch = it)) },
+        )
     }
 }
 
